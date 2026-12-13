@@ -17,3 +17,6 @@ export const NEW_DOCUMENT_SIZE_PRESETS = [8, 16, 24, 32, 48, 64, 128, 256, 512] 
 
 /** Upper bound for the PNG export scale in SaveAsDialog. Unrelated to core's MAX_SIZE. */
 export const MAX_PNG_EXPORT_SIZE = 512;
+
+/** Upper bound for the canvas scroll margin slider in OptionsDialog (settings.ts's canvasScrollMargin). */
+export const MAX_CANVAS_SCROLL_MARGIN = 256;
