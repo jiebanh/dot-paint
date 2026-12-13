@@ -28,6 +28,11 @@
         "command": "dotPaint.exportApng",
         "title": "Dot Paint: Export as Animated PNG",
         "icon": "$(device-camera-video)"
+      },
+      {
+        "command": "dotPaint.exportGif",
+        "title": "Dot Paint: Export as GIF",
+        "icon": "$(device-camera-video)"
       }
     ],
     "menus": {
@@ -39,6 +44,11 @@
         },
         {
           "command": "dotPaint.exportApng",
+          "when": "activeCustomEditorId == 'dotPaint.editor'",
+          "group": "navigation"
+        },
+        {
+          "command": "dotPaint.exportGif",
           "when": "activeCustomEditorId == 'dotPaint.editor'",
           "group": "navigation"
         }

@@ -12,6 +12,7 @@ import {
   supportsFileSystemAccess,
   writeToHandle,
 } from "../io/fileIO";
+import { exportGif } from "../io/gifExport";
 import { exportPng } from "../io/pngExport";
 import { AutosaveBrowserDialog } from "./AutosaveBrowserDialog";
 import { type SaveFormat, SaveAsDialog } from "./SaveAsDialog";
@@ -92,6 +93,11 @@ export function FileMenu({ document: doc, fileName, onOpen, onFileNameChange }: 
       }
       if (format === "apng") {
         await exportApng(doc.getState(), name, pngScale);
+        setError(null);
+        return;
+      }
+      if (format === "gif") {
+        await exportGif(doc.getState(), name, pngScale);
         setError(null);
         return;
       }

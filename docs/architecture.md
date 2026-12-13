@@ -113,6 +113,18 @@ takes whichever `Uint8Array` it's handed, so none of that code needed to change.
   runs still deflate well without it. Verified against Pillow (which decodes APNG) as an
   ad hoc check outside the test suite - core's own tests only assert chunk/CRC structure,
   since parsing/inflating isn't something core needs to do itself.
+- **GIF export** (`packages/core/src/gif.ts`): `buildGifBytes()` takes palette-index pixels
+  (exactly what a `DotDocument` frame already stores) and `theme.colors` directly as the GIF
+  global color table — unlike a typical image-to-GIF converter, no RGBA render step or color
+  quantization is needed, since this app's pixels are already indexed. GIF's LZW compression
+  has no browser/Node builtin (unlike zlib for PNG), so it's hand-rolled in `lzwEncode()` and
+  needed no platform-specific split: `packages/web/src/io/gifExport.ts` and
+  `packages/vscode-extension/src/exportGifCommand.ts` both call `buildGifBytes()` directly and
+  synchronously. Index 0 (always transparent) is marked as the GIF transparent color index in
+  each frame's Graphic Control Extension. Verified with an independent hand-written LZW
+  decoder in `gif.test.ts` (the GIF-specific risk is bit-packing/code-width bugs, which a
+  purely structural chunk-offset test wouldn't catch) and cross-checked once against macOS's
+  `sips` outside the test suite.
 
 ### themes vs. the theme library
 

@@ -1,13 +1,13 @@
 import { type FormEvent, useRef, useState } from "react";
 import { MAX_PNG_EXPORT_SIZE } from "../limits";
 
-export type SaveFormat = "dpaint" | "png" | "apng";
+export type SaveFormat = "dpaint" | "png" | "apng" | "gif";
 
 interface SaveAsDialogProps {
   suggestedName: string;
   documentWidth: number;
   documentHeight: number;
-  /** Whether the "Animated PNG" format option is offered at all - only makes sense for a multi-frame document. */
+  /** Whether the "Animated PNG"/"GIF" format options are offered at all - only make sense for a multi-frame document. */
   isAnimation: boolean;
   onSave: (name: string, format: SaveFormat, pngScale: number) => void;
 }
@@ -62,9 +62,10 @@ export function SaveAsDialog({ suggestedName, documentWidth, documentHeight, isA
               <option value="dpaint">.dpaint (project)</option>
               <option value="png">.png (image)</option>
               {isAnimation && <option value="apng">.png (animated)</option>}
+              {isAnimation && <option value="gif">.gif (animated)</option>}
             </select>
           </label>
-          {(format === "png" || format === "apng") && (
+          {(format === "png" || format === "apng" || format === "gif") && (
             <div style={{ marginBottom: 8 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 scale
