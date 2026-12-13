@@ -1,6 +1,7 @@
 export * from "./theme";
 export * from "./document";
 export * from "./apng";
+export * from "./gif";
 export * from "./history";
 export * from "./brush";
 export * from "./fill";
