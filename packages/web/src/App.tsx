@@ -224,6 +224,7 @@ export function App() {
             checkerColorB={settings.transparentCheckerColorB}
             checkerUnit={settings.transparentCheckerUnit}
             viewportBackground={settings.canvasBackgroundColor}
+            scrollMargin={settings.canvasScrollMargin}
             showGuides={settings.guidesEnabled}
             guideDivisions={settings.guideDivisions}
             guideColor={settings.guideColor}

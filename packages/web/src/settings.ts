@@ -7,6 +7,8 @@ export interface AppSettings {
   canvasBackgroundColor: string;
   /** Background of the page itself, outside the canvas viewport. */
   pageBackgroundColor: string;
+  /** Breathing room (px) kept around the canvas when scrolled to an edge (see Canvas.tsx). */
+  canvasScrollMargin: number;
   guidesEnabled: boolean;
   /** How many equal parts to divide the canvas into, per axis - must be a power of 2 (see GUIDE_DIVISION_OPTIONS). */
   guideDivisions: number;
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   transparentCheckerUnit: 0.5,
   canvasBackgroundColor: "#e5e5e5",
   pageBackgroundColor: "#ffffff",
+  canvasScrollMargin: 128,
   guidesEnabled: false,
   guideDivisions: 2,
   guideColor: "#ff0000",

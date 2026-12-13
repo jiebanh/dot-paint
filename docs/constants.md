@@ -39,6 +39,7 @@ showed up elsewhere (e.g. `BrushSizeControl`'s old local `MAX_SIZE` vs. core's `
 | `BRUSH_SIZE_PRESETS` | `BrushSizeControl.tsx` | Quick-pick brush sizes. |
 | `NEW_DOCUMENT_SIZE_PRESETS` | `NewDocumentDialog.tsx` | Quick-pick canvas sizes; the dialog's own slider still goes up to core's `MAX_SIZE`. |
 | `MAX_PNG_EXPORT_SIZE` | `SaveAsDialog.tsx` | PNG export scale ceiling (caps output width/height). Unrelated to core's `MAX_SIZE`, though it happens to share the value 512. |
+| `MAX_CANVAS_SCROLL_MARGIN` | `OptionsDialog.tsx` | Ceiling for the `canvasScrollMargin` setting's slider (see settings.ts below). |
 
 ## packages/web/src/zoom.ts
 
@@ -61,7 +62,7 @@ above (these are meant to be changed via `OptionsDialog` and remembered, not jus
 
 | Constant | Meaning |
 | --- | --- |
-| `DEFAULT_SETTINGS` | The full default `AppSettings` object - checker colors/size, canvas/page background, guides, panel placement. |
+| `DEFAULT_SETTINGS` | The full default `AppSettings` object - checker colors/size, canvas/page background, canvas scroll margin, guides, panel placement. Its `canvasScrollMargin` default (128) is also `Canvas.tsx`'s own `scrollMargin` prop default, for callers that don't pass one. |
 | `GUIDE_DIVISION_OPTIONS` | Allowed guide-line division counts (powers of 2 only). |
 | `PANEL_IDS` / `PANEL_LABELS` | The sidebar panels `OptionsDialog`'s placement UI and `App.tsx`'s layout both iterate over. |
 

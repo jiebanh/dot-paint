@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { MAX_CANVAS_SCROLL_MARGIN } from "../limits";
 import { type AppSettings, DEFAULT_SETTINGS, GUIDE_DIVISION_OPTIONS, PANEL_IDS, PANEL_LABELS, type PanelSide } from "../settings";
 
 const PANEL_SIDES: PanelSide[] = ["left", "right"];
@@ -117,6 +118,22 @@ export function OptionsDialog({ settings, onChange }: OptionsDialogProps) {
             value={settings.pageBackgroundColor}
             onChange={(e) => update("pageBackgroundColor", e.target.value)}
           />
+        </label>
+
+        <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+          scroll margin
+          <input
+            type="range"
+            min={0}
+            max={MAX_CANVAS_SCROLL_MARGIN}
+            step={8}
+            value={settings.canvasScrollMargin}
+            onChange={(e) => update("canvasScrollMargin", Number(e.target.value))}
+            style={{ flex: 1 }}
+          />
+          <span style={{ width: 40, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+            {settings.canvasScrollMargin}px
+          </span>
         </label>
 
         <fieldset style={{ marginBottom: 12 }}>
