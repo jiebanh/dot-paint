@@ -95,4 +95,5 @@ them: `PaletteEditor.tsx`'s `SWATCH_SIZE`/`COLUMNS`, `FileMenu.tsx`'s `DEFAULT_N
 `AUTOSAVE_DEBOUNCE_MS`, `App.tsx`'s `VSCODE_SYNC_DEBOUNCE_MS`, `ColorPickerPanel.tsx`'s
 `PANEL_STYLE`/`CONTENT_STYLE`, `vscode-extension/src/exportPngCommand.ts`'s `SCALE_CHOICES`,
 `hooks/useCanvasNavigationKeys.ts`'s `SCROLL_SPEED_PX_PER_SEC` (W/A/S/D scroll speed, 720)/
-`MAX_FRAME_SECONDS`.
+`MAX_FRAME_SECONDS`, `components/Canvas.tsx`'s `WHEEL_DELTA_PER_ZOOM_STEP` (Ctrl+wheel distance
+per zoom step, 50)/`EYEDROPPER_CURSOR`, `shortcutKeys.ts`'s `NON_TEXT_INPUT_TYPES`.

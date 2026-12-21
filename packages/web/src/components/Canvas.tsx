@@ -58,6 +58,23 @@ interface CanvasProps {
   viewportRef?: RefObject<HTMLDivElement>;
   /** Eyedropper (issue #62): Alt/Option+click reports the palette index under the pointer instead of painting. */
   onPickColor?: (paletteIndex: number) => void;
+  /** Ctrl/Cmd+wheel over the viewport (issue #64): one zoom preset step in (1) or out (-1). */
+  onZoomStep?: (direction: 1 | -1) => void;
+}
+
+/**
+ * Wheel distance (px, as deltaMode 0 reports it) for one zoom step. A mouse
+ * notch is ~100, so one notch is one step; a trackpad pinch (which arrives as
+ * a stream of small Ctrl+wheel events) has to travel a little before each step
+ * rather than racing through every preset.
+ */
+const WHEEL_DELTA_PER_ZOOM_STEP = 50;
+
+/** deltaMode 1 (lines, Firefox with a mouse) and 2 (pages) converted to roughly the pixels deltaMode 0 would report. */
+function wheelDeltaPixels(e: WheelEvent): number {
+  if (e.deltaMode === 1) return e.deltaY * 16;
+  if (e.deltaMode === 2) return e.deltaY * VIEWPORT_SIZE;
+  return e.deltaY;
 }
 
 /** A pipette with its tip at the hotspot (bottom-left), for Alt held over the canvas - CSS has no built-in eyedropper cursor. */
@@ -158,9 +175,12 @@ export function Canvas({
   guideColor = "#ff0000",
   viewportRef,
   onPickColor,
+  onZoomStep,
 }: CanvasProps) {
   const altHeld = useAltHeld();
   const pointerOverViewportRef = useRef(false);
+  /** The pointer's last client position while over the viewport, null once it leaves - the anchor a zoom keeps in place. */
+  const pointerInViewportRef = useRef<{ x: number; y: number } | null>(null);
   const spaceHeld = useSpaceHeld(pointerOverViewportRef);
   /** The pan drag in progress (issue #63): where the pointer and the scroll offset were when it started. */
   const panRef = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
@@ -168,11 +188,20 @@ export function Canvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ownViewportRef = useRef<HTMLDivElement>(null);
   const viewport = viewportRef ?? ownViewportRef;
-  // The point of the canvas at the middle of the viewport, as a fraction of
-  // the canvas size, so a zoom change can scroll back to the same point
-  // instead of leaving the old scroll offset pointing somewhere else on a
-  // canvas of a different size. See the comment where it is measured.
-  const viewCenterRef = useRef({ x: 0.5, y: 0.5 });
+  // The point a zoom keeps in place: where it is on the canvas (x, y, as a
+  // fraction of the canvas size) and where it sits in the viewport (viewX,
+  // viewY, px from the viewport's top-left; null for the viewport's middle).
+  // It is the pointer while that is over the viewport (Ctrl+wheel, Q/E -
+  // issue #64), else the viewport's middle (the zoom buttons and slider), so
+  // a zoom change scrolls back to the same point instead of leaving the old
+  // scroll offset pointing somewhere else on a canvas of a different size.
+  // See the comment where it is measured.
+  const viewAnchorRef = useRef<{ x: number; y: number; viewX: number | null; viewY: number | null }>({
+    x: 0.5,
+    y: 0.5,
+    viewX: null,
+    viewY: null,
+  });
   /** The layout the viewport's scroll offset was last set for. */
   const viewLayoutRef = useRef<{ doc: Document; width: number; height: number; margin: number } | null>(null);
   const state = useDocument(doc);
@@ -365,18 +394,25 @@ export function Canvas({
       viewLayout.height !== canvasHeight ||
       viewLayout.margin !== scrollMargin)
   ) {
-    viewCenterRef.current =
-      viewLayout.doc !== doc
-        ? // A different document starts centered rather than at the old one's spot.
-          { x: 0.5, y: 0.5 }
-        : {
-            x:
-              (viewportEl.scrollLeft + viewportEl.clientWidth / 2 - canvasOffset(viewLayout.width, viewLayout.margin)) /
-              viewLayout.width,
-            y:
-              (viewportEl.scrollTop + viewportEl.clientHeight / 2 - canvasOffset(viewLayout.height, viewLayout.margin)) /
-              viewLayout.height,
-          };
+    if (viewLayout.doc !== doc) {
+      // A different document starts centered rather than at the old one's spot.
+      viewAnchorRef.current = { x: 0.5, y: 0.5, viewX: null, viewY: null };
+    } else {
+      const pointer = pointerInViewportRef.current;
+      let viewX = viewportEl.clientWidth / 2;
+      let viewY = viewportEl.clientHeight / 2;
+      if (pointer) {
+        const rect = viewportEl.getBoundingClientRect();
+        viewX = pointer.x - rect.left - viewportEl.clientLeft;
+        viewY = pointer.y - rect.top - viewportEl.clientTop;
+      }
+      viewAnchorRef.current = {
+        x: (viewportEl.scrollLeft + viewX - canvasOffset(viewLayout.width, viewLayout.margin)) / viewLayout.width,
+        y: (viewportEl.scrollTop + viewY - canvasOffset(viewLayout.height, viewLayout.margin)) / viewLayout.height,
+        viewX: pointer ? viewX : null,
+        viewY: pointer ? viewY : null,
+      };
+    }
   }
 
   // Runs before paint, so a zoom never shows a frame scrolled to the wrong place.
@@ -384,10 +420,37 @@ export function Canvas({
     const el = viewport.current;
     if (!el) return;
     viewLayoutRef.current = { doc, width: canvasWidth, height: canvasHeight, margin: scrollMargin };
-    const center = viewCenterRef.current;
-    el.scrollLeft = center.x * canvasWidth + canvasOffset(canvasWidth, scrollMargin) - el.clientWidth / 2;
-    el.scrollTop = center.y * canvasHeight + canvasOffset(canvasHeight, scrollMargin) - el.clientHeight / 2;
+    const anchor = viewAnchorRef.current;
+    const viewX = anchor.viewX ?? el.clientWidth / 2;
+    const viewY = anchor.viewY ?? el.clientHeight / 2;
+    el.scrollLeft = anchor.x * canvasWidth + canvasOffset(canvasWidth, scrollMargin) - viewX;
+    el.scrollTop = anchor.y * canvasHeight + canvasOffset(canvasHeight, scrollMargin) - viewY;
   }, [doc, canvasWidth, canvasHeight, scrollMargin, viewport]);
+
+  // Ctrl/Cmd+wheel zoom (issue #64). A native listener, because React
+  // registers wheel listeners as passive and so could not stop the browser's
+  // own page zoom. Outside the viewport Ctrl+wheel stays the page zoom.
+  const onZoomStepRef = useRef(onZoomStep);
+  onZoomStepRef.current = onZoomStep;
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    let accumulated = 0;
+    function handleWheel(e: WheelEvent) {
+      if (!(e.ctrlKey || e.metaKey) || !onZoomStepRef.current) return;
+      e.preventDefault();
+      pointerInViewportRef.current = { x: e.clientX, y: e.clientY };
+      const delta = wheelDeltaPixels(e);
+      // Turning back the other way starts over rather than first unwinding what was left.
+      if (Math.sign(delta) !== Math.sign(accumulated)) accumulated = 0;
+      accumulated += delta;
+      if (Math.abs(accumulated) < WHEEL_DELTA_PER_ZOOM_STEP) return;
+      onZoomStepRef.current(accumulated < 0 ? 1 : -1);
+      accumulated = 0;
+    }
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [viewport]);
 
   // Pan (issue #63): Space+drag or a middle-button drag, anywhere in the
   // viewport (margins included). Taken in the capture phase so the canvas
@@ -403,6 +466,7 @@ export function Canvas({
   }
 
   function handleViewportPointerMove(e: PointerEvent<HTMLDivElement>) {
+    pointerInViewportRef.current = { x: e.clientX, y: e.clientY };
     const pan = panRef.current;
     if (!pan || pan.pointerId !== e.pointerId) return;
     e.currentTarget.scrollLeft = pan.left - (e.clientX - pan.x);
@@ -420,11 +484,13 @@ export function Canvas({
   return (
     <div
       ref={viewport}
-      onPointerEnter={() => {
+      onPointerEnter={(e) => {
         pointerOverViewportRef.current = true;
+        pointerInViewportRef.current = { x: e.clientX, y: e.clientY };
       }}
       onPointerLeave={() => {
         pointerOverViewportRef.current = false;
+        pointerInViewportRef.current = null;
       }}
       onPointerDownCapture={handleViewportPointerDownCapture}
       onPointerMove={handleViewportPointerMove}

@@ -19,7 +19,7 @@ import { useDocument } from "./hooks/useDocument";
 import { useSelectionShortcuts } from "./hooks/useSelectionShortcuts";
 import { isVsCodeWebview, onHostMessage, postToHost } from "./io/vscodeBridge";
 import { loadSettings, PANEL_IDS, saveSettings } from "./settings";
-import { autoZoom } from "./zoom";
+import { autoZoom, stepZoom } from "./zoom";
 
 const VSCODE_SYNC_DEBOUNCE_MS = 300;
 
@@ -237,6 +237,7 @@ export function App() {
             scale={zoom}
             viewportRef={canvasViewportRef}
             onPickColor={(paletteIndex) => setTool((t) => ({ ...t, paletteIndex }))}
+            onZoomStep={(direction) => setZoom((z) => stepZoom(z, direction))}
             checkerColorA={settings.transparentCheckerColorA}
             checkerColorB={settings.transparentCheckerColorB}
             checkerUnit={settings.transparentCheckerUnit}
