@@ -1,3 +1,5 @@
+import { stepPreset } from "./limits";
+
 export const ZOOM_PRESETS = [1, 2, 4, 8, 16, 32] as const;
 export const MIN_ZOOM = ZOOM_PRESETS[0];
 export const MAX_ZOOM = ZOOM_PRESETS[ZOOM_PRESETS.length - 1];
@@ -14,14 +16,9 @@ const AUTO_FIT_TARGET = 512;
  */
 export const VIEWPORT_SIZE = 560;
 
-/**
- * One preset step in or out from `zoom` (the Q/E keys, issue #24). A zoom set
- * off-preset by the slider steps to the nearest preset in that direction, and
- * the ends of ZOOM_PRESETS clamp.
- */
+/** One ZOOM_PRESETS step in or out from `zoom` (Q/E and Ctrl+wheel, issue #24) - see stepPreset. */
 export function stepZoom(zoom: number, direction: 1 | -1): number {
-  if (direction > 0) return ZOOM_PRESETS.find((p) => p > zoom) ?? MAX_ZOOM;
-  return [...ZOOM_PRESETS].reverse().find((p) => p < zoom) ?? MIN_ZOOM;
+  return stepPreset(ZOOM_PRESETS, zoom, direction);
 }
 
 /** Picks the largest preset zoom that keeps the canvas's longer side within a comfortable on-screen budget. */

@@ -12,6 +12,17 @@
 export const MAX_BRUSH_SIZE = 128;
 export const BRUSH_SIZE_PRESETS = [1, 2, 4, 8, 16, 32, 64, 128] as const;
 
+/**
+ * One step up or down an ascending preset list from `value`, for the
+ * keyboard shortcuts that walk one (Q/E zoom, R/F brush size - issue #24). A
+ * value set off-preset (by a slider or number input) steps to the nearest
+ * preset in that direction, and the ends of the list clamp.
+ */
+export function stepPreset(presets: readonly number[], value: number, direction: 1 | -1): number {
+  if (direction > 0) return presets.find((p) => p > value) ?? presets[presets.length - 1];
+  return [...presets].reverse().find((p) => p < value) ?? presets[0];
+}
+
 /** Canvas size presets offered in NewDocumentDialog. Capped by core's MAX_SIZE (512), not repeated here. */
 export const NEW_DOCUMENT_SIZE_PRESETS = [8, 16, 24, 32, 48, 64, 128, 256, 512] as const;
 

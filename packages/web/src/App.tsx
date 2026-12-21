@@ -17,6 +17,7 @@ import { ZoomControl } from "./components/ZoomControl";
 import { useCanvasNavigationKeys } from "./hooks/useCanvasNavigationKeys";
 import { useDocument } from "./hooks/useDocument";
 import { usePaletteKeys } from "./hooks/usePaletteKeys";
+import { useToolKeys } from "./hooks/useToolKeys";
 import { useSelectionShortcuts } from "./hooks/useSelectionShortcuts";
 import { isVsCodeWebview, onHostMessage, postToHost } from "./io/vscodeBridge";
 import { loadSettings, PANEL_IDS, saveSettings } from "./settings";
@@ -57,6 +58,7 @@ export function App() {
   usePaletteKeys(tool.paletteIndex, state.theme.colors.length, (paletteIndex) =>
     setTool((t) => ({ ...t, paletteIndex })),
   );
+  useToolKeys(setTool);
 
   useEffect(() => {
     saveSettings(settings);

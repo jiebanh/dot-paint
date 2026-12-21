@@ -36,7 +36,8 @@ showed up elsewhere (e.g. `BrushSizeControl`'s old local `MAX_SIZE` vs. core's `
 | Constant | Used by | Meaning |
 | --- | --- | --- |
 | `MAX_BRUSH_SIZE` | `BrushSizeControl.tsx` | Brush size slider/input ceiling. Unrelated to core's `MAX_SIZE`. |
-| `BRUSH_SIZE_PRESETS` | `BrushSizeControl.tsx` | Quick-pick brush sizes. |
+| `BRUSH_SIZE_PRESETS` | `BrushSizeControl.tsx`, `hooks/useToolKeys.ts` | Quick-pick brush sizes; also the steps R/F walk. |
+| `stepPreset()` (function) | `zoom.ts`'s `stepZoom()`, `hooks/useToolKeys.ts` | One step up/down an ascending preset list, clamped at its ends - shared by Q/E zoom and R/F brush size. |
 | `NEW_DOCUMENT_SIZE_PRESETS` | `NewDocumentDialog.tsx` | Quick-pick canvas sizes; the dialog's own slider still goes up to core's `MAX_SIZE`. |
 | `MAX_PNG_EXPORT_SIZE` | `SaveAsDialog.tsx` | PNG export scale ceiling (caps output width/height). Unrelated to core's `MAX_SIZE`, though it happens to share the value 512. |
 | `MAX_CANVAS_SCROLL_MARGIN` | `OptionsDialog.tsx` | Ceiling for the `canvasScrollMargin` setting's slider (see settings.ts below). |
@@ -53,7 +54,7 @@ from elsewhere.
 | `ZOOM_PRESETS` | Quick-pick zoom multipliers shown in `ZoomControl`. |
 | `MIN_ZOOM` / `MAX_ZOOM` | First/last of `ZOOM_PRESETS` - the slider's bounds. |
 | `AUTO_FIT_TARGET` (private) | Target on-screen size `autoZoom()` fits a new document's longer side into. |
-| `stepZoom()` (function) | One `ZOOM_PRESETS` step in/out - the Q/E keys (see `hooks/useCanvasNavigationKeys.ts`). |
+| `stepZoom()` (function) | One `ZOOM_PRESETS` step in/out (`limits.ts`'s `stepPreset()`) - Q/E and Ctrl+wheel. |
 | `VIEWPORT_SIZE` | `Canvas`'s fixed on-screen box size - deliberately larger than `AUTO_FIT_TARGET` so the default zoom doesn't sit flush against the edge (see the comment at its definition). |
 
 ## packages/web/src/settings.ts
