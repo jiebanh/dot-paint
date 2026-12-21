@@ -1,9 +1,9 @@
 import type { BrushShape } from "@dot-paint/core";
 import { createDocument, deserialize, Document, serialize, TRANSPARENT_INDEX } from "@dot-paint/core";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { BUILT_IN_THEMES } from "./builtInThemes";
 import { BrushSizeControl } from "./components/BrushSizeControl";
-import { Canvas, type PaintTool, type ToolKind } from "./components/Canvas";
+import { Canvas, type PaintTool, type ToolKind, usesBrush } from "./components/Canvas";
 import { ColorPickerPanel } from "./components/ColorPickerPanel";
 import { FileMenu } from "./components/FileMenu";
 import { FrameStrip } from "./components/FrameStrip";
@@ -11,13 +11,20 @@ import { normalizeProjectFileName } from "./io/fileIO";
 import { NewDocumentDialog } from "./components/NewDocumentDialog";
 import { OptionsDialog } from "./components/OptionsDialog";
 import { type ColorPreview, PaletteEditor } from "./components/PaletteEditor";
+import { ShortcutHelpDialog } from "./components/ShortcutHelpDialog";
 import { ThemeLibraryPanel } from "./components/ThemeLibraryPanel";
 import { UndoRedoControls } from "./components/UndoRedoControls";
 import { ZoomControl } from "./components/ZoomControl";
+import { useCanvasNavigationKeys } from "./hooks/useCanvasNavigationKeys";
 import { useDocument } from "./hooks/useDocument";
+import { usePaletteKeys } from "./hooks/usePaletteKeys";
+import { useToolKeys } from "./hooks/useToolKeys";
+import { useSelection } from "./hooks/useSelection";
+import { useSelectionShortcuts } from "./hooks/useSelectionShortcuts";
 import { isVsCodeWebview, onHostMessage, postToHost } from "./io/vscodeBridge";
 import { loadSettings, PANEL_IDS, saveSettings } from "./settings";
-import { autoZoom } from "./zoom";
+import { TOOL_SHORTCUTS } from "./shortcuts";
+import { autoZoom, stepZoom } from "./zoom";
 
 const VSCODE_SYNC_DEBOUNCE_MS = 300;
 
@@ -39,10 +46,25 @@ export function App() {
   const [fileName, setFileName] = useState<string | undefined>(undefined);
   const [createError, setCreateError] = useState<string | null>(null);
   const state = useDocument(doc);
-  const [tool, setTool] = useState<PaintTool>({ kind: "brush", shape: "square", size: 1, paletteIndex: 1 });
+  const [tool, setTool] = useState<PaintTool>({
+    kind: "brush",
+    shape: "square",
+    size: 1,
+    paletteIndex: 1,
+    filled: false,
+  });
   const [colorPreview, setColorPreview] = useState<ColorPreview | null>(null);
+  // The selection (issues #59, #60) and a move of its contents still floating - see useSelection.
+  const { selection, floating, actions: selectionActions } = useSelection(doc);
   const [zoom, setZoom] = useState(() => autoZoom(16, 16));
   const [settings, setSettings] = useState(() => loadSettings());
+  const canvasViewportRef = useRef<HTMLDivElement>(null);
+
+  useCanvasNavigationKeys(canvasViewportRef, setZoom);
+  usePaletteKeys(tool.paletteIndex, state.theme.colors.length, (paletteIndex) =>
+    setTool((t) => ({ ...t, paletteIndex })),
+  );
+  useToolKeys(setTool);
 
   useEffect(() => {
     saveSettings(settings);
@@ -55,6 +77,16 @@ export function App() {
     const current = doc.getState();
     setZoom(autoZoom(current.width, current.height));
   }, [doc]);
+
+  // A paste floats like a move (issue #61), so switch to the tool that drags it.
+  const switchToSelectTool = useCallback(() => setTool((t) => ({ ...t, kind: "select" })), []);
+  useSelectionShortcuts(selection !== null, floating !== null, selectionActions, switchToSelectTool);
+
+  // Switching to a painting tool puts a floating move or paste down (issue
+  // #60); switching to the select tool - the one that drags it - leaves it floating.
+  useEffect(() => {
+    if (tool.kind !== "select") selectionActions.commit();
+  }, [tool.kind, selectionActions]);
 
   // The selected palette index can outlive the palette it was chosen from - a
   // new/opened document's theme, an applied theme, or undoing a palette-add
@@ -121,8 +153,8 @@ export function App() {
     tool: (
       <fieldset>
         <legend>tool</legend>
-        {(["brush", "bucket"] as ToolKind[]).map((kind) => (
-          <label key={kind} style={{ display: "block" }}>
+        {(["brush", "line", "ellipse", "bucket", "select"] as ToolKind[]).map((kind) => (
+          <label key={kind} style={{ display: "block" }} title={`${kind} (${TOOL_SHORTCUTS[kind].label})`}>
             <input
               type="radio"
               name="tool-kind"
@@ -133,13 +165,13 @@ export function App() {
           </label>
         ))}
 
-        <div style={{ display: "flex", gap: 8, marginTop: 8, opacity: tool.kind === "brush" ? 1 : 0.5 }}>
+        <div style={{ display: "flex", gap: 8, marginTop: 8, opacity: usesBrush(tool.kind) ? 1 : 0.5 }}>
           {(["square", "circle"] as BrushShape[]).map((shape) => (
             <label key={shape} style={{ display: "flex", alignItems: "center", gap: 4 }}>
               <input
                 type="radio"
                 name="shape"
-                disabled={tool.kind !== "brush"}
+                disabled={!usesBrush(tool.kind)}
                 checked={tool.shape === shape}
                 onChange={() => setTool((t) => ({ ...t, shape }))}
               />
@@ -147,14 +179,23 @@ export function App() {
             </label>
           ))}
         </div>
-        <div style={{ marginTop: 8 }}>
+        <div style={{ marginTop: 8 }} title="brush size up / down: R / F">
           <div style={{ marginBottom: 4 }}>size</div>
           <BrushSizeControl
             size={tool.size}
             onChange={(size) => setTool((t) => ({ ...t, size }))}
-            disabled={tool.kind !== "brush"}
+            disabled={!usesBrush(tool.kind)}
           />
         </div>
+        <label style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 8, opacity: tool.kind === "ellipse" ? 1 : 0.5 }}>
+          <input
+            type="checkbox"
+            disabled={tool.kind !== "ellipse"}
+            checked={tool.filled}
+            onChange={(e) => setTool((t) => ({ ...t, filled: e.target.checked }))}
+          />
+          fill
+        </label>
       </fieldset>
     ),
     palette: (
@@ -202,6 +243,7 @@ export function App() {
         )}
         <UndoRedoControls document={doc} />
         <OptionsDialog settings={settings} onChange={setSettings} />
+        <ShortcutHelpDialog />
       </div>
       {createError && <p style={{ color: "crimson" }}>{createError}</p>}
 
@@ -219,7 +261,15 @@ export function App() {
             document={doc}
             tool={tool}
             colorPreview={colorPreview}
+            selection={selection}
+            onSelectionChange={selectionActions.select}
+            floating={floating}
+            onMoveSelection={selectionActions.moveTo}
+            onCommitMove={selectionActions.commit}
             scale={zoom}
+            viewportRef={canvasViewportRef}
+            onPickColor={(paletteIndex) => setTool((t) => ({ ...t, paletteIndex }))}
+            onZoomStep={(direction) => setZoom((z) => stepZoom(z, direction))}
             checkerColorA={settings.transparentCheckerColorA}
             checkerColorB={settings.transparentCheckerColorB}
             checkerUnit={settings.transparentCheckerUnit}

@@ -6,5 +6,6 @@ export * from "./history";
 export * from "./brush";
 export * from "./fill";
 export * from "./render";
+export * from "./selection";
 export * from "./serialize";
 export * from "./upscale";

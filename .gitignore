@@ -4,3 +4,8 @@ out/
 *.vsix
 .DS_Store
 *.log
+
+# kiri: only the shared settings, the rest of .kiri/ is this machine's own
+/.kiri/*
+!/.kiri/lookout.md
+!/.kiri/git.json
