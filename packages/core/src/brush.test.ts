@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getBrushMask, lineDiffs, snapLine, Stroke } from "./brush";
+import { ellipseDiffs, getBrushMask, lineDiffs, snapLine, snapSquare, Stroke } from "./brush";
 
 describe("getBrushMask", () => {
   it("a size-1 square/circle is a single cell", () => {
@@ -97,6 +97,94 @@ describe("snapLine", () => {
 
   it("leaves a zero-length line where it is", () => {
     expect(snapLine(2, 2, 2, 2)).toEqual({ x: 2, y: 2 });
+  });
+});
+
+
+/** The changed cells drawn as rows of "#" and ".", for checking a shape by eye. */
+function picture(diffs: { index: number }[], width: number, height: number): string[] {
+  const grid = Array.from({ length: height }, () => Array<string>(width).fill("."));
+  for (const { index } of diffs) grid[Math.floor(index / width)][index % width] = "#";
+  return grid.map((row) => row.join(""));
+}
+
+describe("ellipseDiffs", () => {
+  const draw = (w: number, h: number, filled: boolean, size = 1) =>
+    picture(ellipseDiffs(new Uint8Array(w * h), w, h, 0, 0, w - 1, h - 1, "square", size, 1, filled), w, h);
+
+  it("draws a closed one-cell outline touching all four sides", () => {
+    expect(draw(5, 5, false)).toEqual([".###.", "#...#", "#...#", "#...#", ".###."]);
+    expect(draw(7, 4, false)).toEqual([".#####.", "#.....#", "#.....#", ".#####."]);
+    expect(draw(11, 11, false)).toEqual([
+      "...#####...",
+      "..#.....#..",
+      ".#.......#.",
+      "#.........#",
+      "#.........#",
+      "#.........#",
+      "#.........#",
+      "#.........#",
+      ".#.......#.",
+      "..#.....#..",
+      "...#####...",
+    ]);
+  });
+
+  it("fills the inside when filled", () => {
+    expect(draw(5, 5, true)).toEqual([".###.", "#####", "#####", "#####", ".###."]);
+  });
+
+  it("handles the smallest sizes", () => {
+    expect(draw(1, 1, false)).toEqual(["#"]);
+    expect(draw(2, 2, false)).toEqual(["##", "##"]);
+    expect(draw(4, 1, false)).toEqual(["####"]);
+    expect(draw(1, 3, false)).toEqual(["#", "#", "#"]);
+  });
+
+  it("is symmetric", () => {
+    for (const [w, h] of [
+      [8, 5],
+      [9, 6],
+      [12, 12],
+      [13, 7],
+    ]) {
+      const rows = draw(w, h, false);
+      expect(rows).toEqual([...rows].reverse());
+      expect(rows.map((r) => [...r].reverse().join(""))).toEqual(rows);
+    }
+  });
+
+  it("is the same ellipse whichever corners are given", () => {
+    const pixels = new Uint8Array(100);
+    const a = cells(ellipseDiffs(pixels, 10, 10, 1, 2, 8, 6, "square", 1, 1, false), 10);
+    expect(cells(ellipseDiffs(pixels, 10, 10, 8, 6, 1, 2, "square", 1, 1, false), 10)).toEqual(a);
+    expect(cells(ellipseDiffs(pixels, 10, 10, 1, 6, 8, 2, "square", 1, 1, false), 10)).toEqual(a);
+  });
+
+  it("stamps a larger brush along the outline", () => {
+    expect(draw(7, 7, false, 3)).toEqual(["#######", "#######", "###.###", "##...##", "###.###", "#######", "#######"]);
+  });
+
+  it("clips cells outside the canvas", () => {
+    const diffs = ellipseDiffs(new Uint8Array(9), 3, 3, -2, -2, 4, 4, "square", 1, 1, false);
+    expect(diffs.every((d) => d.index >= 0 && d.index < 9)).toBe(true);
+  });
+
+  it("skips cells that already have the color", () => {
+    expect(ellipseDiffs(new Uint8Array(25).fill(1), 5, 5, 0, 0, 4, 4, "square", 1, 1, true)).toEqual([]);
+  });
+});
+
+describe("snapSquare", () => {
+  it("makes both sides as long as the longer one, keeping the direction", () => {
+    expect(snapSquare(0, 0, 5, 2)).toEqual({ x: 5, y: 5 });
+    expect(snapSquare(0, 0, -2, 7)).toEqual({ x: -7, y: 7 });
+    expect(snapSquare(4, 4, 1, 0)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("grows a zero-length side the same way as the other", () => {
+    expect(snapSquare(3, 3, 6, 3)).toEqual({ x: 6, y: 6 });
+    expect(snapSquare(3, 3, 3, 0)).toEqual({ x: 0, y: 0 });
   });
 });
 
