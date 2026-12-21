@@ -97,7 +97,9 @@ them: `PaletteEditor.tsx`'s `SWATCH_SIZE`/`COLUMNS`, `FileMenu.tsx`'s `DEFAULT_N
 `PANEL_STYLE`/`CONTENT_STYLE`, `vscode-extension/src/exportPngCommand.ts`'s `SCALE_CHOICES`,
 `hooks/useCanvasNavigationKeys.ts`'s `SCROLL_SPEED_PX_PER_SEC` (W/A/S/D scroll speed, 720)/
 `MAX_FRAME_SECONDS`, `components/Canvas.tsx`'s `WHEEL_DELTA_PER_ZOOM_STEP` (Ctrl+wheel distance
-per zoom step, 50)/`EYEDROPPER_CURSOR`, `shortcutKeys.ts`'s `NON_TEXT_INPUT_TYPES`.
+per zoom step, 50)/`EYEDROPPER_CURSOR`, `shortcutKeys.ts`'s `NON_TEXT_INPUT_TYPES`,
+`hooks/useSelectionShortcuts.ts`'s `LARGE_MOVE_STEP` (cells a Shift+arrow moves the selection
+by, 8).
 
 ## packages/web/src/shortcuts.ts
 
