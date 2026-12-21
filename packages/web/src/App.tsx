@@ -16,6 +16,7 @@ import { UndoRedoControls } from "./components/UndoRedoControls";
 import { ZoomControl } from "./components/ZoomControl";
 import { useCanvasNavigationKeys } from "./hooks/useCanvasNavigationKeys";
 import { useDocument } from "./hooks/useDocument";
+import { usePaletteKeys } from "./hooks/usePaletteKeys";
 import { useSelectionShortcuts } from "./hooks/useSelectionShortcuts";
 import { isVsCodeWebview, onHostMessage, postToHost } from "./io/vscodeBridge";
 import { loadSettings, PANEL_IDS, saveSettings } from "./settings";
@@ -53,6 +54,9 @@ export function App() {
   const canvasViewportRef = useRef<HTMLDivElement>(null);
 
   useCanvasNavigationKeys(canvasViewportRef, setZoom);
+  usePaletteKeys(tool.paletteIndex, state.theme.colors.length, (paletteIndex) =>
+    setTool((t) => ({ ...t, paletteIndex })),
+  );
 
   useEffect(() => {
     saveSettings(settings);
