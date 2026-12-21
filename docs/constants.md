@@ -106,6 +106,6 @@ tooltips that name a key.
 
 | Constant | Meaning |
 | --- | --- |
-| `TOOL_SHORTCUTS` | The key for each tool (`KeyboardEvent.code` + label). Source of truth: `hooks/useToolKeys.ts` reads it. |
+| `TOOL_SHORTCUTS` | The key for each tool (`KeyboardEvent.code` + label). Source of truth: `hooks/useToolKeys.ts` reads it, turned around into its `TOOL_KEYS` (code → tool). |
 | `SHORTCUT_GROUPS` | The list shown by `ShortcutHelpDialog`. Apart from the tool keys, it describes keys other hooks handle - change both together. |
 | `MOD_LABEL` / `ALT_LABEL` | "⌘" / "Option" on macOS, "Ctrl" / "Alt" elsewhere. |

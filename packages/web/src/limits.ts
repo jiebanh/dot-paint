@@ -14,7 +14,7 @@ export const BRUSH_SIZE_PRESETS = [1, 2, 4, 8, 16, 32, 64, 128] as const;
 
 /**
  * One step up or down an ascending preset list from `value`, for the
- * keyboard shortcuts that walk one (Q/E zoom, R/F brush size - issue #24). A
+ * keyboard shortcuts that walk one (Q/E zoom - issue #24, R/F brush size - issue #66). A
  * value set off-preset (by a slider or number input) steps to the nearest
  * preset in that direction, and the ends of the list clamp.
  */
