@@ -32,7 +32,8 @@ export function PaletteEditor({ document: doc, theme, selectedIndex, onSelect, c
         key={paletteIndex}
         type="button"
         onClick={() => onSelect(paletteIndex)}
-        title={isTransparent ? "transparent" : color}
+        // Indices 0-9 have a hotkey (usePaletteKeys, issue #65); named here so it can be found.
+        title={`${isTransparent ? "transparent" : color}${paletteIndex <= 9 ? ` (${paletteIndex})` : ""}`}
         style={{
           width: SWATCH_SIZE,
           height: SWATCH_SIZE,

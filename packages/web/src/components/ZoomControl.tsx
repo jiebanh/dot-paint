@@ -1,3 +1,4 @@
+import { MOD_LABEL } from "../shortcuts";
 import { MAX_ZOOM, MIN_ZOOM, ZOOM_PRESETS } from "../zoom";
 
 interface ZoomControlProps {
@@ -7,7 +8,7 @@ interface ZoomControlProps {
 
 export function ZoomControl({ zoom, onChange }: ZoomControlProps) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }} title={`zoom out / in: Q / E, or ${MOD_LABEL} + wheel`}>
       <div style={{ display: "flex", gap: 4 }}>
         {ZOOM_PRESETS.map((preset) => (
           <button

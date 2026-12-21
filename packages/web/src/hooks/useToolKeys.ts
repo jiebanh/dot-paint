@@ -2,19 +2,18 @@ import { type Dispatch, type SetStateAction, useEffect } from "react";
 import { type PaintTool, type ToolKind, usesBrush } from "../components/Canvas";
 import { BRUSH_SIZE_PRESETS, stepPreset } from "../limits";
 import { isShortcutKeyEvent } from "../shortcutKeys";
+import { TOOL_SHORTCUTS } from "../shortcuts";
 
-/** Left-hand keys for the tools (issue #66), by `code` like the other single-key shortcuts. */
-const TOOL_KEYS = new Map<string, ToolKind>([
-  ["KeyB", "brush"],
-  ["KeyG", "bucket"],
-  ["KeyV", "select"],
-  ["KeyT", "line"],
-]);
+/** TOOL_SHORTCUTS turned around: `KeyboardEvent.code` to the tool it selects. */
+const TOOL_KEYS = new Map<string, ToolKind>(
+  (Object.entries(TOOL_SHORTCUTS) as [ToolKind, { code: string }][]).map(([kind, { code }]) => [code, kind]),
+);
 
 /**
- * Tool shortcuts (issue #66): B / G / V / T switch to brush / bucket / select
- * / line, R / F step the brush size one BRUSH_SIZE_PRESETS step up / down -
- * next to Q / E, which do the same for the zoom.
+ * Tool shortcuts (issue #66): the left-hand keys in TOOL_SHORTCUTS (B / T / C
+ * / G / V for brush / line / ellipse / bucket / select), and R / F to step
+ * the brush size one BRUSH_SIZE_PRESETS step up / down - next to Q / E, which
+ * do the same for the zoom.
  */
 export function useToolKeys(setTool: Dispatch<SetStateAction<PaintTool>>) {
   useEffect(() => {

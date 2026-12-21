@@ -11,6 +11,7 @@ import { normalizeProjectFileName } from "./io/fileIO";
 import { NewDocumentDialog } from "./components/NewDocumentDialog";
 import { OptionsDialog } from "./components/OptionsDialog";
 import { type ColorPreview, PaletteEditor } from "./components/PaletteEditor";
+import { ShortcutHelpDialog } from "./components/ShortcutHelpDialog";
 import { ThemeLibraryPanel } from "./components/ThemeLibraryPanel";
 import { UndoRedoControls } from "./components/UndoRedoControls";
 import { ZoomControl } from "./components/ZoomControl";
@@ -22,6 +23,7 @@ import { useSelection } from "./hooks/useSelection";
 import { useSelectionShortcuts } from "./hooks/useSelectionShortcuts";
 import { isVsCodeWebview, onHostMessage, postToHost } from "./io/vscodeBridge";
 import { loadSettings, PANEL_IDS, saveSettings } from "./settings";
+import { TOOL_SHORTCUTS } from "./shortcuts";
 import { autoZoom, stepZoom } from "./zoom";
 
 const VSCODE_SYNC_DEBOUNCE_MS = 300;
@@ -149,7 +151,7 @@ export function App() {
       <fieldset>
         <legend>tool</legend>
         {(["brush", "line", "ellipse", "bucket", "select"] as ToolKind[]).map((kind) => (
-          <label key={kind} style={{ display: "block" }}>
+          <label key={kind} style={{ display: "block" }} title={`${kind} (${TOOL_SHORTCUTS[kind].label})`}>
             <input
               type="radio"
               name="tool-kind"
@@ -174,7 +176,7 @@ export function App() {
             </label>
           ))}
         </div>
-        <div style={{ marginTop: 8 }}>
+        <div style={{ marginTop: 8 }} title="brush size up / down: R / F">
           <div style={{ marginBottom: 4 }}>size</div>
           <BrushSizeControl
             size={tool.size}
@@ -238,6 +240,7 @@ export function App() {
         )}
         <UndoRedoControls document={doc} />
         <OptionsDialog settings={settings} onChange={setSettings} />
+        <ShortcutHelpDialog />
       </div>
       {createError && <p style={{ color: "crimson" }}>{createError}</p>}
 

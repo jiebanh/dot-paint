@@ -98,3 +98,14 @@ them: `PaletteEditor.tsx`'s `SWATCH_SIZE`/`COLUMNS`, `FileMenu.tsx`'s `DEFAULT_N
 `hooks/useCanvasNavigationKeys.ts`'s `SCROLL_SPEED_PX_PER_SEC` (W/A/S/D scroll speed, 720)/
 `MAX_FRAME_SECONDS`, `components/Canvas.tsx`'s `WHEEL_DELTA_PER_ZOOM_STEP` (Ctrl+wheel distance
 per zoom step, 50)/`EYEDROPPER_CURSOR`, `shortcutKeys.ts`'s `NON_TEXT_INPUT_TYPES`.
+
+## packages/web/src/shortcuts.ts
+
+Every keyboard shortcut, for the shortcut list (`ShortcutHelpDialog`, the `?` key) and the
+tooltips that name a key.
+
+| Constant | Meaning |
+| --- | --- |
+| `TOOL_SHORTCUTS` | The key for each tool (`KeyboardEvent.code` + label). Source of truth: `hooks/useToolKeys.ts` reads it. |
+| `SHORTCUT_GROUPS` | The list shown by `ShortcutHelpDialog`. Apart from the tool keys, it describes keys other hooks handle - change both together. |
+| `MOD_LABEL` / `ALT_LABEL` | "⌘" / "Option" on macOS, "Ctrl" / "Alt" elsewhere. |
