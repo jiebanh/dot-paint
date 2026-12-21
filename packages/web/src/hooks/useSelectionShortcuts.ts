@@ -1,43 +1,75 @@
-import { type Document, eraseRect, type Rect } from "@dot-paint/core";
 import { useEffect } from "react";
 import { isEditableTarget } from "../components/UndoRedoControls";
+import type { SelectionActions } from "./useSelection";
+
+/** Cells a Shift+arrow moves the selection by; a plain arrow moves it by one. */
+const LARGE_MOVE_STEP = 8;
+
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 
 /**
- * Keyboard shortcuts for the selection (issue #59): Ctrl/Cmd+A selects the
- * whole image, Escape deselects, Delete/Backspace clears the selected cells
- * of the active frame to transparent as one undo step. Left alone while
- * typing in a form field or while a modal dialog is open, so those keys keep
- * their usual meaning there (Escape closing the dialog, Ctrl+A selecting text).
+ * Keyboard shortcuts for the selection (issues #59, #60):
+ * - Ctrl/Cmd+A selects the whole image
+ * - arrows move the selection's contents by one cell, Shift+arrows by LARGE_MOVE_STEP
+ * - Enter puts a moved selection down; Escape cancels the move, or deselects when nothing floats
+ * - Ctrl/Cmd+Z while a move floats cancels it instead of undoing the edit before it
+ * - Delete/Backspace clears the selected cells to transparent as one undo step
+ *
+ * Left alone while typing in a form field or while a modal dialog is open, so
+ * those keys keep their usual meaning there (Escape closing the dialog,
+ * Ctrl+A selecting text).
  */
-export function useSelectionShortcuts(
-  doc: Document,
-  selection: Rect | null,
-  setSelection: (selection: Rect | null) => void,
-): void {
+export function useSelectionShortcuts(hasSelection: boolean, floating: boolean, actions: SelectionActions): void {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.isComposing || isEditableTarget(e.target)) return;
       if (document.querySelector("dialog[open]") !== null) return;
-      const state = doc.getState();
+      const mod = e.ctrlKey || e.metaKey;
 
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+      if (mod && !e.altKey && e.key.toLowerCase() === "z" && floating) {
+        // Registered in the capture phase, so this runs before
+        // UndoRedoControls' listener and keeps it from undoing as well.
         e.preventDefault();
-        setSelection({ x: 0, y: 0, width: state.width, height: state.height });
+        e.stopImmediatePropagation();
+        actions.cancel();
         return;
       }
-      if (!selection || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        actions.selectAll();
+        return;
+      }
+      if (!hasSelection || mod || e.altKey) return;
+
+      const arrow = ARROWS[e.key];
+      if (arrow) {
+        e.preventDefault();
+        const step = e.shiftKey ? LARGE_MOVE_STEP : 1;
+        actions.moveBy(arrow[0] * step, arrow[1] * step);
+        return;
+      }
+      if (e.key === "Enter" && floating) {
+        e.preventDefault();
+        actions.commit();
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
-        setSelection(null);
+        if (floating) actions.cancel();
+        else actions.select(null);
         return;
       }
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
-        const diffs = eraseRect(state.frames[state.activeFrameIndex], state.width, state.height, selection);
-        if (diffs.length > 0) doc.applyEdit(diffs);
+        actions.erase();
       }
     }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [doc, selection, setSelection]);
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [hasSelection, floating, actions]);
 }

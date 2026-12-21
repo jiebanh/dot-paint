@@ -1,4 +1,4 @@
-import type { BrushShape, Rect } from "@dot-paint/core";
+import type { BrushShape } from "@dot-paint/core";
 import { createDocument, deserialize, Document, serialize, TRANSPARENT_INDEX } from "@dot-paint/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BUILT_IN_THEMES } from "./builtInThemes";
@@ -18,6 +18,7 @@ import { useCanvasNavigationKeys } from "./hooks/useCanvasNavigationKeys";
 import { useDocument } from "./hooks/useDocument";
 import { usePaletteKeys } from "./hooks/usePaletteKeys";
 import { useToolKeys } from "./hooks/useToolKeys";
+import { useSelection } from "./hooks/useSelection";
 import { useSelectionShortcuts } from "./hooks/useSelectionShortcuts";
 import { isVsCodeWebview, onHostMessage, postToHost } from "./io/vscodeBridge";
 import { loadSettings, PANEL_IDS, saveSettings } from "./settings";
@@ -43,13 +44,16 @@ export function App() {
   const [fileName, setFileName] = useState<string | undefined>(undefined);
   const [createError, setCreateError] = useState<string | null>(null);
   const state = useDocument(doc);
-  const [tool, setTool] = useState<PaintTool>({ kind: "brush", shape: "square", size: 1, paletteIndex: 1 });
+  const [tool, setTool] = useState<PaintTool>({
+    kind: "brush",
+    shape: "square",
+    size: 1,
+    paletteIndex: 1,
+    filled: false,
+  });
   const [colorPreview, setColorPreview] = useState<ColorPreview | null>(null);
-  // The selection (issue #59) is view state, like zoom: outside the document,
-  // never saved and never undone. It survives switching frames (the same
-  // rectangle applies to whichever frame is active) and tools (so painting
-  // stays confined to it), and is only dropped when the document is replaced.
-  const [selection, setSelection] = useState<Rect | null>(null);
+  // The selection (issues #59, #60) and a move of its contents still floating - see useSelection.
+  const { selection, floating, actions: selectionActions } = useSelection(doc);
   const [zoom, setZoom] = useState(() => autoZoom(16, 16));
   const [settings, setSettings] = useState(() => loadSettings());
   const canvasViewportRef = useRef<HTMLDivElement>(null);
@@ -70,10 +74,14 @@ export function App() {
   useEffect(() => {
     const current = doc.getState();
     setZoom(autoZoom(current.width, current.height));
-    setSelection(null);
   }, [doc]);
 
-  useSelectionShortcuts(doc, selection, setSelection);
+  useSelectionShortcuts(selection !== null, floating !== null, selectionActions);
+
+  // Switching tools puts a floating move down (issue #60).
+  useEffect(() => {
+    selectionActions.commit();
+  }, [tool.kind, selectionActions]);
 
   // The selected palette index can outlive the palette it was chosen from - a
   // new/opened document's theme, an applied theme, or undoing a palette-add
@@ -140,7 +148,7 @@ export function App() {
     tool: (
       <fieldset>
         <legend>tool</legend>
-        {(["brush", "line", "bucket", "select"] as ToolKind[]).map((kind) => (
+        {(["brush", "line", "ellipse", "bucket", "select"] as ToolKind[]).map((kind) => (
           <label key={kind} style={{ display: "block" }}>
             <input
               type="radio"
@@ -174,6 +182,15 @@ export function App() {
             disabled={!usesBrush(tool.kind)}
           />
         </div>
+        <label style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 8, opacity: tool.kind === "ellipse" ? 1 : 0.5 }}>
+          <input
+            type="checkbox"
+            disabled={tool.kind !== "ellipse"}
+            checked={tool.filled}
+            onChange={(e) => setTool((t) => ({ ...t, filled: e.target.checked }))}
+          />
+          fill
+        </label>
       </fieldset>
     ),
     palette: (
@@ -239,7 +256,10 @@ export function App() {
             tool={tool}
             colorPreview={colorPreview}
             selection={selection}
-            onSelectionChange={setSelection}
+            onSelectionChange={selectionActions.select}
+            floating={floating}
+            onMoveSelection={selectionActions.moveTo}
+            onCommitMove={selectionActions.commit}
             scale={zoom}
             viewportRef={canvasViewportRef}
             onPickColor={(paletteIndex) => setTool((t) => ({ ...t, paletteIndex }))}

@@ -159,9 +159,16 @@ export class Document {
     for (const listener of this.listeners) listener();
   }
 
-  applyEdit(diffs: CellDiff[]): void {
+  /**
+   * Writes diffs into a frame - the active one unless `frameIndex` says
+   * otherwise (a move still floating when the user switches frames lands in
+   * the frame it was lifted from, issue #60).
+   */
+  applyEdit(diffs: CellDiff[], frameIndex = this.state.activeFrameIndex): void {
     if (diffs.length === 0) return;
-    const frameIndex = this.state.activeFrameIndex;
+    if (frameIndex < 0 || frameIndex >= this.state.frames.length) {
+      throw new RangeError(`frame index ${frameIndex} is out of range`);
+    }
     const frame = this.state.frames[frameIndex];
     for (const diff of diffs) frame[diff.index] = diff.newValue;
     this.history.push({ type: "pixels", frameIndex, diffs });

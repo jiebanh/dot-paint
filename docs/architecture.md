@@ -169,10 +169,11 @@ stroke:
    newValue>` for the stroke.
 3. Flush as one `applyEdit` on pointer-up.
 
-### selection (issue #59)
+### selection (issues #59, #60)
 
 The selection is a `Rect` (`{x, y, width, height}` in cells, `packages/core/src/selection.ts`)
-held as React state in `App.tsx`, next to zoom - **not** part of `DotDocument`. It is never
+held as React state (`packages/web/src/hooks/useSelection.ts`), like zoom - **not** part of
+`DotDocument`. It is never
 serialized and never pushed to history, so selecting/deselecting is not an undo step; only
 what is done *to* the selection is.
 
@@ -188,7 +189,28 @@ what is done *to* the selection is.
 - Switching frames keeps the selection (the same rectangle applies to whichever frame is
   active); replacing the document (new/open/VSCode init) drops it.
 - Shown as a display-only "marching ants" SVG overlay in `Canvas.tsx`, drawn in CSS pixels so
-  it looks the same at every zoom. Moving (#60) and copy/paste (#61) build on this `Rect`.
+  it looks the same at every zoom. Copy/paste (#61) builds on this `Rect`.
+
+Moving the selection's contents (#60):
+
+- Dragging inside the selection with the select tool, or an arrow key (1 cell; Shift+arrow
+  8 cells) with any tool, *lifts* the contents into a `FloatingMove` (`useSelection.ts`): the
+  source `Rect`, a `copyRect()` of its cells, the frame's `Uint8Array` and an offset. The
+  document is untouched while it floats - `Canvas.tsx` previews `moveDiffs()` on top of the
+  frame - so however many drags and key presses a move takes, it lands as **one**
+  `applyEdit`, one undo step.
+- `moveDiffs()` leaves the source transparent and puts the contents down at the offset.
+  Transparent cells of the contents are see-through (they keep what is under them at the
+  destination rather than punching a hole), and whatever lands outside the image is dropped.
+- Put down by Enter, a click outside the selection, painting with another tool, switching
+  tools, or switching frames. Escape cancels; so does Ctrl/Cmd+Z while floating (captured
+  before `UndoRedoControls`), since nothing has been written yet to undo. Delete/Backspace
+  discards the lifted contents and clears the source.
+- The move is written to the frame it was lifted from, found by `frames.indexOf()` of the
+  remembered `Uint8Array` (frames are mutated in place and keep their identity when
+  reordered) - hence `Document.applyEdit(diffs, frameIndex?)`. A frame switch puts the
+  move down there rather than carrying it to the new frame; if that frame was removed
+  meanwhile, the move is dropped.
 
 ### rendering
 

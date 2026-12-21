@@ -1,25 +1,30 @@
 import type { BrushShape, CellDiff, Document, Rect } from "@dot-paint/core";
 import {
   clipDiffsToRect,
+  ellipseDiffs,
   floodFill,
   lineDiffs,
+  moveDiffs,
+  rectContains,
   rectFromCorners,
   rectsEqual,
   render,
   Stroke,
   snapLine,
+  snapSquare,
 } from "@dot-paint/core";
 import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDocument } from "../hooks/useDocument";
+import type { FloatingMove } from "../hooks/useSelection";
 import { isShortcutKeyEvent } from "../shortcutKeys";
 import { VIEWPORT_SIZE } from "../zoom";
 import type { ColorPreview } from "./PaletteEditor";
 
-export type ToolKind = "brush" | "line" | "bucket" | "select";
+export type ToolKind = "brush" | "line" | "ellipse" | "bucket" | "select";
 
-/** Tools that draw with the brush shape and size settings (brush, and the line tool from issue #57). */
+/** Tools that draw with the brush shape and size settings (brush, the line tool from issue #57, the ellipse tool from #58). */
 export function usesBrush(kind: ToolKind): boolean {
-  return kind === "brush" || kind === "line";
+  return kind === "brush" || kind === "line" || kind === "ellipse";
 }
 
 export interface PaintTool {
@@ -27,6 +32,8 @@ export interface PaintTool {
   shape: BrushShape;
   size: number;
   paletteIndex: number;
+  /** Ellipse tool (issue #58): paint the inside too, not just the outline. */
+  filled: boolean;
 }
 
 interface CanvasProps {
@@ -40,6 +47,12 @@ interface CanvasProps {
    */
   selection?: Rect | null;
   onSelectionChange?: (selection: Rect | null) => void;
+  /** The selection's contents being moved (issue #60), previewed here until the caller commits it. */
+  floating?: FloatingMove | null;
+  /** Dragging inside the selection with the select tool: move its contents to dx/dy cells from where they were lifted. */
+  onMoveSelection?: (dx: number, dy: number) => void;
+  /** Painting with another tool while a move floats puts the move down first. */
+  onCommitMove?: () => void;
   scale?: number;
   /** Options menu settings (issue #38) - all optional so Canvas keeps working with sane defaults on its own. */
   checkerColorA?: string;
@@ -164,6 +177,9 @@ export function Canvas({
   colorPreview = null,
   selection = null,
   onSelectionChange,
+  floating = null,
+  onMoveSelection,
+  onCommitMove,
   scale = 16,
   checkerColorA = "#cccccc",
   checkerColorB = "#ffffff",
@@ -206,12 +222,14 @@ export function Canvas({
   const viewLayoutRef = useRef<{ doc: Document; width: number; height: number; margin: number } | null>(null);
   const state = useDocument(doc);
   const strokeRef = useRef<Stroke | null>(null);
-  // Line tool (issue #57): where the drag started, and the line as last previewed,
-  // which is exactly what gets committed on release.
-  const lineRef = useRef<{ x: number; y: number; diffs: CellDiff[] } | null>(null);
+  // Line tool (issue #57) and ellipse tool (issue #58): where the drag started,
+  // and the shape as last previewed, which is exactly what gets committed on release.
+  const shapeDragRef = useRef<{ x: number; y: number; diffs: CellDiff[] } | null>(null);
   const [previewDiffs, setRawPreviewDiffs] = useState<CellDiff[] | null>(null);
   /** The selection drag in progress: its anchor cell, and whether the pointer has left that cell yet. */
   const selectDragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  /** The move drag in progress (issue #60): the cell it started on and the move's offset at that moment. */
+  const moveDragRef = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
 
   /** While there is a selection, painting only reaches the cells inside it - previews and commits alike. */
   function confine(diffs: CellDiff[]): CellDiff[] {
@@ -232,9 +250,16 @@ export function Canvas({
 
     const activeFrameIndex = state.activeFrameIndex;
     let frames = state.frames;
-    if (previewDiffs) {
-      const pixels = Uint8Array.from(state.frames[activeFrameIndex]);
-      for (const diff of previewDiffs) pixels[diff.index] = diff.newValue;
+    // A floating move (lifted from this frame) is shown as if put down already.
+    const activeFrame = state.frames[activeFrameIndex];
+    const floatDiffs =
+      floating && floating.frame === activeFrame
+        ? moveDiffs(activeFrame, state.width, state.height, floating.source, floating.content, floating.dx, floating.dy)
+        : null;
+    if (previewDiffs || floatDiffs) {
+      const pixels = Uint8Array.from(activeFrame);
+      for (const diff of floatDiffs ?? []) pixels[diff.index] = diff.newValue;
+      for (const diff of previewDiffs ?? []) pixels[diff.index] = diff.newValue;
       frames = state.frames.map((f, i) => (i === activeFrameIndex ? pixels : f));
     }
 
@@ -251,7 +276,7 @@ export function Canvas({
 
     const rgba = render({ ...state, frames, theme }, activeFrameIndex);
     ctx.putImageData(new ImageData(rgba, state.width, state.height), 0, 0);
-  }, [state, previewDiffs, colorPreview]);
+  }, [state, previewDiffs, colorPreview, floating]);
 
   function cellFromPointer(e: PointerEvent<HTMLCanvasElement>): { x: number; y: number } {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -261,6 +286,24 @@ export function Canvas({
       x: Math.min(Math.max(x, 0), state.width - 1),
       y: Math.min(Math.max(y, 0), state.height - 1),
     };
+  }
+
+  /** Like cellFromPointer but not clamped to the image - a move may carry contents past its edge. */
+  function unclampedCellFromPointer(e: PointerEvent<HTMLCanvasElement>): { x: number; y: number } {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return {
+      x: Math.floor(((e.clientX - rect.left) / rect.width) * state.width),
+      y: Math.floor(((e.clientY - rect.top) / rect.height) * state.height),
+    };
+  }
+
+  /** The line or ellipse (whichever the tool is) from (x0, y0) to (x1, y1), on the active frame. */
+  function shapeDiffs(x0: number, y0: number, x1: number, y1: number): CellDiff[] {
+    const pixels = state.frames[state.activeFrameIndex];
+    const { shape, size, paletteIndex } = tool;
+    return tool.kind === "ellipse"
+      ? ellipseDiffs(pixels, state.width, state.height, x0, y0, x1, y1, shape, size, paletteIndex, tool.filled)
+      : lineDiffs(pixels, state.width, state.height, x0, y0, x1, y1, shape, size, paletteIndex);
   }
 
   function handlePointerDown(e: PointerEvent<HTMLCanvasElement>) {
@@ -277,9 +320,18 @@ export function Canvas({
 
     if (tool.kind === "select") {
       e.currentTarget.setPointerCapture(e.pointerId);
+      // Inside the selection: drag its contents. Elsewhere: a new selection
+      // (which puts down a floating move first, see useSelection's select()).
+      if (selection && onMoveSelection && rectContains(selection, x, y)) {
+        moveDragRef.current = { x, y, dx: floating?.dx ?? 0, dy: floating?.dy ?? 0 };
+        return;
+      }
       selectDragRef.current = { x, y, moved: false };
       return;
     }
+
+    // Painting with any other tool lands on the frame as it will be once the move is down.
+    if (floating) onCommitMove?.();
 
     if (tool.kind === "bucket") {
       // Click to confirm, not drag: one fill is one undo step, no stroke to track.
@@ -291,9 +343,9 @@ export function Canvas({
 
     e.currentTarget.setPointerCapture(e.pointerId);
 
-    if (tool.kind === "line") {
-      const diffs = lineDiffs(activePixels, state.width, state.height, x, y, x, y, tool.shape, tool.size, tool.paletteIndex);
-      lineRef.current = { x, y, diffs };
+    if (tool.kind === "line" || tool.kind === "ellipse") {
+      const diffs = shapeDiffs(x, y, x, y);
+      shapeDragRef.current = { x, y, diffs };
       setPreviewDiffs(diffs);
       return;
     }
@@ -305,6 +357,13 @@ export function Canvas({
   }
 
   function handlePointerMove(e: PointerEvent<HTMLCanvasElement>) {
+    const moveDrag = moveDragRef.current;
+    if (moveDrag) {
+      const { x, y } = unclampedCellFromPointer(e);
+      onMoveSelection?.(moveDrag.dx + x - moveDrag.x, moveDrag.dy + y - moveDrag.y);
+      return;
+    }
+
     const drag = selectDragRef.current;
     if (drag) {
       const { x, y } = cellFromPointer(e);
@@ -315,25 +374,16 @@ export function Canvas({
       return;
     }
 
-    const line = lineRef.current;
-    if (line) {
+    const shapeDrag = shapeDragRef.current;
+    if (shapeDrag) {
       const pointer = cellFromPointer(e);
-      // Shift snaps to horizontal / vertical / 45°; the snapped end may leave
-      // the canvas, and lineDiffs clips whatever falls outside.
-      const end = e.shiftKey ? snapLine(line.x, line.y, pointer.x, pointer.y) : pointer;
-      line.diffs = lineDiffs(
-        state.frames[state.activeFrameIndex],
-        state.width,
-        state.height,
-        line.x,
-        line.y,
-        end.x,
-        end.y,
-        tool.shape,
-        tool.size,
-        tool.paletteIndex,
-      );
-      setPreviewDiffs(line.diffs);
+      // Shift snaps a line to horizontal / vertical / 45° and makes an ellipse
+      // a circle; the snapped end may leave the canvas, and the shape is
+      // clipped to it.
+      const snap = tool.kind === "line" ? snapLine : snapSquare;
+      const end = e.shiftKey ? snap(shapeDrag.x, shapeDrag.y, pointer.x, pointer.y) : pointer;
+      shapeDrag.diffs = shapeDiffs(shapeDrag.x, shapeDrag.y, end.x, end.y);
+      setPreviewDiffs(shapeDrag.diffs);
       return;
     }
 
@@ -345,6 +395,13 @@ export function Canvas({
   }
 
   function commitStroke() {
+    // A move stays floating after the drag ends: more drags or arrow keys can
+    // follow, and Enter / a click outside / a tool switch puts it down.
+    if (moveDragRef.current) {
+      moveDragRef.current = null;
+      return;
+    }
+
     const drag = selectDragRef.current;
     if (drag) {
       selectDragRef.current = null;
@@ -354,11 +411,11 @@ export function Canvas({
       return;
     }
 
-    const line = lineRef.current;
-    if (line) {
-      lineRef.current = null;
+    const shapeDrag = shapeDragRef.current;
+    if (shapeDrag) {
+      shapeDragRef.current = null;
       setPreviewDiffs(null);
-      applyEdit(line.diffs);
+      applyEdit(shapeDrag.diffs);
       return;
     }
 
@@ -579,7 +636,8 @@ export function Canvas({
             <svg
               width={canvasWidth}
               height={canvasHeight}
-              style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
+              // overflow: a moved selection may stick out past the image edge.
+              style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: "visible" }}
             >
               <rect
                 x={selection.x * scale + 0.5}
