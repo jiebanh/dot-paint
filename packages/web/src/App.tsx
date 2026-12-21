@@ -236,6 +236,7 @@ export function App() {
             onSelectionChange={setSelection}
             scale={zoom}
             viewportRef={canvasViewportRef}
+            onPickColor={(paletteIndex) => setTool((t) => ({ ...t, paletteIndex }))}
             checkerColorA={settings.transparentCheckerColorA}
             checkerColorB={settings.transparentCheckerColorB}
             checkerUnit={settings.transparentCheckerUnit}

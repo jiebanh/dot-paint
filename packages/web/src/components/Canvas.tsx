@@ -55,6 +55,38 @@ interface CanvasProps {
   guideColor?: string;
   /** The scrollable viewport box, for a caller that scrolls it (useCanvasNavigationKeys's W/A/S/D). */
   viewportRef?: RefObject<HTMLDivElement>;
+  /** Eyedropper (issue #62): Alt/Option+click reports the palette index under the pointer instead of painting. */
+  onPickColor?: (paletteIndex: number) => void;
+}
+
+/** A pipette with its tip at the hotspot (bottom-left), for Alt held over the canvas - CSS has no built-in eyedropper cursor. */
+const EYEDROPPER_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>" +
+    "<path d='M2 22l2-5 9-9 3 3-9 9z' fill='white' stroke='black' stroke-width='1.5' stroke-linejoin='round'/>" +
+    "<path d='M12.5 7.5l3.5-3.5a2.1 2.1 0 0 1 3 3l-3.5 3.5z' fill='black'/></svg>",
+)}") 2 22, crosshair`;
+
+/** Whether Alt/Option is held right now - for the eyedropper cursor, which has to change before any click. */
+function useAltHeld(): boolean {
+  const [altHeld, setAltHeld] = useState(false);
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      setAltHeld(e.altKey);
+    }
+    // A key released while the window is in the background never reports its keyup.
+    function handleBlur() {
+      setAltHeld(false);
+    }
+    window.addEventListener("keydown", handleKey);
+    window.addEventListener("keyup", handleKey);
+    window.addEventListener("blur", handleBlur);
+    return () => {
+      window.removeEventListener("keydown", handleKey);
+      window.removeEventListener("keyup", handleKey);
+      window.removeEventListener("blur", handleBlur);
+    };
+  }, []);
+  return altHeld;
 }
 
 /** Fractional positions (0..1) of the dividing lines for splitting an axis into `divisions` equal parts. */
@@ -80,7 +112,9 @@ export function Canvas({
   guideDivisions = 2,
   guideColor = "#ff0000",
   viewportRef,
+  onPickColor,
 }: CanvasProps) {
+  const altHeld = useAltHeld();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ownViewportRef = useRef<HTMLDivElement>(null);
   const viewport = viewportRef ?? ownViewportRef;
@@ -154,6 +188,13 @@ export function Canvas({
     const { x, y } = cellFromPointer(e);
 
     const activePixels = state.frames[state.activeFrameIndex];
+
+    // Before any tool: the eyedropper works the same whichever tool is active,
+    // and only picks - no paint, no fill, no selection change.
+    if (e.altKey && e.button === 0 && onPickColor) {
+      onPickColor(activePixels[y * state.width + x]);
+      return;
+    }
 
     if (tool.kind === "select") {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -355,7 +396,7 @@ export function Canvas({
               height: "100%",
               imageRendering: "pixelated",
               touchAction: "none",
-              cursor: tool.kind === "bucket" ? "cell" : "crosshair",
+              cursor: altHeld && onPickColor ? EYEDROPPER_CURSOR : tool.kind === "bucket" ? "cell" : "crosshair",
               // putImageData writes real alpha into the canvas bitmap, so a
               // transparent cell shows whatever is behind the element - this CSS
               // checkerboard (same colors as the transparent swatch in
