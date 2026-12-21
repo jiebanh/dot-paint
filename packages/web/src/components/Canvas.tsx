@@ -11,6 +11,7 @@ import {
 } from "@dot-paint/core";
 import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDocument } from "../hooks/useDocument";
+import { isShortcutKeyEvent } from "../shortcutKeys";
 import { VIEWPORT_SIZE } from "../zoom";
 import type { ColorPreview } from "./PaletteEditor";
 
@@ -89,6 +90,50 @@ function useAltHeld(): boolean {
   return altHeld;
 }
 
+/**
+ * Whether Space is held for panning (issue #63). Only taken while the pointer
+ * is over the canvas viewport: elsewhere Space keeps its usual meaning
+ * (pressing the focused button, scrolling the page). While taken, its default
+ * is prevented on both keydown and keyup - a focused button clicks on keyup.
+ */
+function useSpaceHeld(pointerOverViewport: RefObject<boolean>): boolean {
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  useEffect(() => {
+    let held = false;
+    function set(next: boolean) {
+      held = next;
+      setSpaceHeld(next);
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.code !== "Space") return;
+      if (held) {
+        e.preventDefault();
+        return;
+      }
+      if (!pointerOverViewport.current || !isShortcutKeyEvent(e)) return;
+      e.preventDefault();
+      set(true);
+    }
+    function handleKeyUp(e: KeyboardEvent) {
+      if (e.code !== "Space" || !held) return;
+      e.preventDefault();
+      set(false);
+    }
+    function handleBlur() {
+      if (held) set(false);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleBlur);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleBlur);
+    };
+  }, [pointerOverViewport]);
+  return spaceHeld;
+}
+
 /** Fractional positions (0..1) of the dividing lines for splitting an axis into `divisions` equal parts. */
 function guideFractions(divisions: number): number[] {
   const fractions: number[] = [];
@@ -115,6 +160,11 @@ export function Canvas({
   onPickColor,
 }: CanvasProps) {
   const altHeld = useAltHeld();
+  const pointerOverViewportRef = useRef(false);
+  const spaceHeld = useSpaceHeld(pointerOverViewportRef);
+  /** The pan drag in progress (issue #63): where the pointer and the scroll offset were when it started. */
+  const panRef = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
+  const [panning, setPanning] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ownViewportRef = useRef<HTMLDivElement>(null);
   const viewport = viewportRef ?? ownViewportRef;
@@ -339,10 +389,54 @@ export function Canvas({
     el.scrollTop = center.y * canvasHeight + canvasOffset(canvasHeight, scrollMargin) - el.clientHeight / 2;
   }, [doc, canvasWidth, canvasHeight, scrollMargin, viewport]);
 
+  // Pan (issue #63): Space+drag or a middle-button drag, anywhere in the
+  // viewport (margins included). Taken in the capture phase so the canvas
+  // below never sees the press and nothing gets painted.
+  function handleViewportPointerDownCapture(e: PointerEvent<HTMLDivElement>) {
+    if (!(e.button === 1 || (e.button === 0 && spaceHeld))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    panRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+    setPanning(true);
+  }
+
+  function handleViewportPointerMove(e: PointerEvent<HTMLDivElement>) {
+    const pan = panRef.current;
+    if (!pan || pan.pointerId !== e.pointerId) return;
+    e.currentTarget.scrollLeft = pan.left - (e.clientX - pan.x);
+    e.currentTarget.scrollTop = pan.top - (e.clientY - pan.y);
+  }
+
+  function endPan(e: PointerEvent<HTMLDivElement>) {
+    if (panRef.current?.pointerId !== e.pointerId) return;
+    panRef.current = null;
+    setPanning(false);
+  }
+
+  const panCursor = panning ? "grabbing" : spaceHeld ? "grab" : undefined;
+
   return (
     <div
       ref={viewport}
+      onPointerEnter={() => {
+        pointerOverViewportRef.current = true;
+      }}
+      onPointerLeave={() => {
+        pointerOverViewportRef.current = false;
+      }}
+      onPointerDownCapture={handleViewportPointerDownCapture}
+      onPointerMove={handleViewportPointerMove}
+      onPointerUp={endPan}
+      onPointerCancel={endPan}
+      // The pointerdown's preventDefault does not reach a middle button's
+      // mousedown default everywhere (autoscroll on Windows, paste on Linux).
+      onMouseDown={(e) => {
+        if (e.button === 1) e.preventDefault();
+      }}
       style={{
+        cursor: panCursor,
         width: VIEWPORT_SIZE,
         height: VIEWPORT_SIZE,
         overflow: "auto",
@@ -396,7 +490,9 @@ export function Canvas({
               height: "100%",
               imageRendering: "pixelated",
               touchAction: "none",
-              cursor: altHeld && onPickColor ? EYEDROPPER_CURSOR : tool.kind === "bucket" ? "cell" : "crosshair",
+              cursor:
+                panCursor ??
+                (altHeld && onPickColor ? EYEDROPPER_CURSOR : tool.kind === "bucket" ? "cell" : "crosshair"),
               // putImageData writes real alpha into the canvas bitmap, so a
               // transparent cell shows whatever is behind the element - this CSS
               // checkerboard (same colors as the transparent swatch in

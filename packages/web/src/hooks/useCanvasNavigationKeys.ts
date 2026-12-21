@@ -1,4 +1,5 @@
 import { type Dispatch, type RefObject, type SetStateAction, useEffect } from "react";
+import { isShortcutKeyEvent } from "../shortcutKeys";
 import { stepZoom } from "../zoom";
 
 /** How fast a held W/A/S/D key scrolls the canvas viewport. */
@@ -18,19 +19,6 @@ const SCROLL_DIRECTIONS = new Map<string, readonly [number, number]>([
   ["KeyS", [0, 1]],
   ["KeyD", [1, 0]],
 ]);
-
-/** Input types that take no typed text, so a letter key pressed while one has focus is still ours. */
-const NON_TEXT_INPUT_TYPES = new Set(["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image"]);
-
-function isTextEntryTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(target.type);
-  return target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target.isContentEditable;
-}
-
-function isModalOpen(): boolean {
-  return document.querySelector("dialog[open]") !== null;
-}
 
 /**
  * Mouse-assist keys (issue #24): W/A/S/D scroll the canvas viewport while
@@ -59,8 +47,7 @@ export function useCanvasNavigationKeys(viewportRef: RefObject<HTMLElement>, set
     }
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-      if (isTextEntryTarget(e.target) || isModalOpen()) return;
+      if (!isShortcutKeyEvent(e)) return;
 
       if (SCROLL_DIRECTIONS.has(e.code)) {
         e.preventDefault();
