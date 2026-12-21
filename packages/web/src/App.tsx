@@ -1,6 +1,6 @@
 import type { BrushShape } from "@dot-paint/core";
 import { createDocument, deserialize, Document, serialize, TRANSPARENT_INDEX } from "@dot-paint/core";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BUILT_IN_THEMES } from "./builtInThemes";
 import { BrushSizeControl } from "./components/BrushSizeControl";
 import { Canvas, type PaintTool, type ToolKind } from "./components/Canvas";
@@ -14,6 +14,7 @@ import { type ColorPreview, PaletteEditor } from "./components/PaletteEditor";
 import { ThemeLibraryPanel } from "./components/ThemeLibraryPanel";
 import { UndoRedoControls } from "./components/UndoRedoControls";
 import { ZoomControl } from "./components/ZoomControl";
+import { useCanvasNavigationKeys } from "./hooks/useCanvasNavigationKeys";
 import { useDocument } from "./hooks/useDocument";
 import { isVsCodeWebview, onHostMessage, postToHost } from "./io/vscodeBridge";
 import { loadSettings, PANEL_IDS, saveSettings } from "./settings";
@@ -43,6 +44,9 @@ export function App() {
   const [colorPreview, setColorPreview] = useState<ColorPreview | null>(null);
   const [zoom, setZoom] = useState(() => autoZoom(16, 16));
   const [settings, setSettings] = useState(() => loadSettings());
+  const canvasViewportRef = useRef<HTMLDivElement>(null);
+
+  useCanvasNavigationKeys(canvasViewportRef, setZoom);
 
   useEffect(() => {
     saveSettings(settings);
@@ -220,6 +224,7 @@ export function App() {
             tool={tool}
             colorPreview={colorPreview}
             scale={zoom}
+            viewportRef={canvasViewportRef}
             checkerColorA={settings.transparentCheckerColorA}
             checkerColorB={settings.transparentCheckerColorB}
             checkerUnit={settings.transparentCheckerUnit}

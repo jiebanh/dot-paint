@@ -14,6 +14,16 @@ const AUTO_FIT_TARGET = 512;
  */
 export const VIEWPORT_SIZE = 560;
 
+/**
+ * One preset step in or out from `zoom` (the Q/E keys, issue #24). A zoom set
+ * off-preset by the slider steps to the nearest preset in that direction, and
+ * the ends of ZOOM_PRESETS clamp.
+ */
+export function stepZoom(zoom: number, direction: 1 | -1): number {
+  if (direction > 0) return ZOOM_PRESETS.find((p) => p > zoom) ?? MAX_ZOOM;
+  return [...ZOOM_PRESETS].reverse().find((p) => p < zoom) ?? MIN_ZOOM;
+}
+
 /** Picks the largest preset zoom that keeps the canvas's longer side within a comfortable on-screen budget. */
 export function autoZoom(width: number, height: number): number {
   const fit = AUTO_FIT_TARGET / Math.max(width, height);

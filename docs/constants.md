@@ -53,6 +53,7 @@ from elsewhere.
 | `ZOOM_PRESETS` | Quick-pick zoom multipliers shown in `ZoomControl`. |
 | `MIN_ZOOM` / `MAX_ZOOM` | First/last of `ZOOM_PRESETS` - the slider's bounds. |
 | `AUTO_FIT_TARGET` (private) | Target on-screen size `autoZoom()` fits a new document's longer side into. |
+| `stepZoom()` (function) | One `ZOOM_PRESETS` step in/out - the Q/E keys (see `hooks/useCanvasNavigationKeys.ts`). |
 | `VIEWPORT_SIZE` | `Canvas`'s fixed on-screen box size - deliberately larger than `AUTO_FIT_TARGET` so the default zoom doesn't sit flush against the edge (see the comment at its definition). |
 
 ## packages/web/src/settings.ts
@@ -92,4 +93,6 @@ Layout numbers and debounce delays that only ever matter to the one component th
 them - not cataloged exhaustively above the fold, but listed here so a search still finds
 them: `PaletteEditor.tsx`'s `SWATCH_SIZE`/`COLUMNS`, `FileMenu.tsx`'s `DEFAULT_NAME`/
 `AUTOSAVE_DEBOUNCE_MS`, `App.tsx`'s `VSCODE_SYNC_DEBOUNCE_MS`, `ColorPickerPanel.tsx`'s
-`PANEL_STYLE`/`CONTENT_STYLE`, `vscode-extension/src/exportPngCommand.ts`'s `SCALE_CHOICES`.
+`PANEL_STYLE`/`CONTENT_STYLE`, `vscode-extension/src/exportPngCommand.ts`'s `SCALE_CHOICES`,
+`hooks/useCanvasNavigationKeys.ts`'s `SCROLL_SPEED_PX_PER_SEC` (W/A/S/D scroll speed, 720)/
+`MAX_FRAME_SECONDS`.

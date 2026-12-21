@@ -1,6 +1,6 @@
 import type { BrushShape, CellDiff, Document } from "@dot-paint/core";
 import { floodFill, render, Stroke } from "@dot-paint/core";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDocument } from "../hooks/useDocument";
 import { VIEWPORT_SIZE } from "../zoom";
 import type { ColorPreview } from "./PaletteEditor";
@@ -32,6 +32,8 @@ interface CanvasProps {
   /** Equal parts per axis; must be a power of 2 (see settings.ts's GUIDE_DIVISION_OPTIONS). */
   guideDivisions?: number;
   guideColor?: string;
+  /** The scrollable viewport box, for a caller that scrolls it (useCanvasNavigationKeys's W/A/S/D). */
+  viewportRef?: RefObject<HTMLDivElement>;
 }
 
 /** Fractional positions (0..1) of the dividing lines for splitting an axis into `divisions` equal parts. */
@@ -54,8 +56,18 @@ export function Canvas({
   showGuides = false,
   guideDivisions = 2,
   guideColor = "#ff0000",
+  viewportRef,
 }: CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ownViewportRef = useRef<HTMLDivElement>(null);
+  const viewport = viewportRef ?? ownViewportRef;
+  // The point of the canvas at the middle of the viewport, as a fraction of
+  // the canvas size, so a zoom change can scroll back to the same point
+  // instead of leaving the old scroll offset pointing somewhere else on a
+  // canvas of a different size. See the comment where it is measured.
+  const viewCenterRef = useRef({ x: 0.5, y: 0.5 });
+  /** The layout the viewport's scroll offset was last set for. */
+  const viewLayoutRef = useRef<{ doc: Document; width: number; height: number; margin: number } | null>(null);
   const state = useDocument(doc);
   const strokeRef = useRef<Stroke | null>(null);
   const [previewDiffs, setPreviewDiffs] = useState<CellDiff[] | null>(null);
@@ -137,8 +149,54 @@ export function Canvas({
   const canvasWidth = state.width * scale;
   const canvasHeight = state.height * scale;
 
+  /** Where the canvas starts inside the scrolled content, along one axis - mirrors the centering layer's sizing below. */
+  function canvasOffset(canvasSize: number, margin: number): number {
+    return (Math.max(VIEWPORT_SIZE, canvasSize + margin * 2) - canvasSize) / 2;
+  }
+
+  // Measured here, while rendering, because this is the last moment the DOM
+  // still has the old size: by the layout effect below the new size is in,
+  // and a shrunk canvas has already had its scroll offset clamped by the
+  // browser. A scroll listener is no substitute - scroll events arrive a
+  // frame late, so a zoom pressed while W/A/S/D is held would land off-center.
+  // Rendering twice before a commit reads the same DOM twice, so it is safe.
+  const viewLayout = viewLayoutRef.current;
+  const viewportEl = viewport.current;
+  if (
+    viewLayout &&
+    viewportEl &&
+    (viewLayout.doc !== doc ||
+      viewLayout.width !== canvasWidth ||
+      viewLayout.height !== canvasHeight ||
+      viewLayout.margin !== scrollMargin)
+  ) {
+    viewCenterRef.current =
+      viewLayout.doc !== doc
+        ? // A different document starts centered rather than at the old one's spot.
+          { x: 0.5, y: 0.5 }
+        : {
+            x:
+              (viewportEl.scrollLeft + viewportEl.clientWidth / 2 - canvasOffset(viewLayout.width, viewLayout.margin)) /
+              viewLayout.width,
+            y:
+              (viewportEl.scrollTop + viewportEl.clientHeight / 2 - canvasOffset(viewLayout.height, viewLayout.margin)) /
+              viewLayout.height,
+          };
+  }
+
+  // Runs before paint, so a zoom never shows a frame scrolled to the wrong place.
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    viewLayoutRef.current = { doc, width: canvasWidth, height: canvasHeight, margin: scrollMargin };
+    const center = viewCenterRef.current;
+    el.scrollLeft = center.x * canvasWidth + canvasOffset(canvasWidth, scrollMargin) - el.clientWidth / 2;
+    el.scrollTop = center.y * canvasHeight + canvasOffset(canvasHeight, scrollMargin) - el.clientHeight / 2;
+  }, [doc, canvasWidth, canvasHeight, scrollMargin, viewport]);
+
   return (
     <div
+      ref={viewport}
       style={{
         width: VIEWPORT_SIZE,
         height: VIEWPORT_SIZE,
