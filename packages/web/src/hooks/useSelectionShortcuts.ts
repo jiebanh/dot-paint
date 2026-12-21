@@ -13,8 +13,9 @@ const ARROWS: Record<string, [number, number]> = {
 };
 
 /**
- * Keyboard shortcuts for the selection (issues #59, #60):
+ * Keyboard shortcuts for the selection (issues #59-#61):
  * - Ctrl/Cmd+A selects the whole image
+ * - Ctrl/Cmd+C / X / V copy, cut and paste (a paste floats like a move, and `onPaste` runs after one)
  * - arrows move the selection's contents by one cell, Shift+arrows by LARGE_MOVE_STEP
  * - Enter puts a moved selection down; Escape cancels the move, or deselects when nothing floats
  * - Ctrl/Cmd+Z while a move floats cancels it instead of undoing the edit before it
@@ -23,8 +24,52 @@ const ARROWS: Record<string, [number, number]> = {
  * Left alone while typing in a form field or while a modal dialog is open, so
  * those keys keep their usual meaning there (Escape closing the dialog,
  * Ctrl+A selecting text).
+ *
+ * Copy/cut/paste listen for the `copy`/`cut`/`paste` events, not for the keys:
+ * in a VS Code webview Cmd/Ctrl+C/X/V are taken by VS Code's own edit
+ * commands, which reach the page only as those events. Browsers fire them for
+ * the keys and the Edit menu alike.
  */
-export function useSelectionShortcuts(hasSelection: boolean, floating: boolean, actions: SelectionActions): void {
+export function useSelectionShortcuts(
+  hasSelection: boolean,
+  floating: boolean,
+  actions: SelectionActions,
+  onPaste?: () => void,
+): void {
+  useEffect(() => {
+    function ownsClipboardEvent(e: ClipboardEvent): boolean {
+      if (isEditableTarget(e.target) || document.querySelector("dialog[open]") !== null) return false;
+      return true;
+    }
+    /** Text selected on the page (a label, the file name) is copied the usual way. */
+    function pageTextSelected(): boolean {
+      const selection = window.getSelection();
+      return selection !== null && !selection.isCollapsed;
+    }
+    function handleCopyOrCut(e: ClipboardEvent) {
+      if (!ownsClipboardEvent(e) || pageTextSelected()) return;
+      const marker = e.type === "cut" ? actions.cut() : actions.copy();
+      if (marker === null) return;
+      e.preventDefault();
+      e.clipboardData?.setData("text/plain", marker);
+    }
+    function handlePaste(e: ClipboardEvent) {
+      if (!ownsClipboardEvent(e)) return;
+      if (actions.paste(e.clipboardData?.getData("text/plain") ?? "")) {
+        e.preventDefault();
+        onPaste?.();
+      }
+    }
+    document.addEventListener("copy", handleCopyOrCut);
+    document.addEventListener("cut", handleCopyOrCut);
+    document.addEventListener("paste", handlePaste);
+    return () => {
+      document.removeEventListener("copy", handleCopyOrCut);
+      document.removeEventListener("cut", handleCopyOrCut);
+      document.removeEventListener("paste", handlePaste);
+    };
+  }, [actions, onPaste]);
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.isComposing || isEditableTarget(e.target)) return;

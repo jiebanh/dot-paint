@@ -97,22 +97,39 @@ export function moveDiffs(
   dx: number,
   dy: number,
 ): CellDiff[] {
+  return placeDiffs(pixels, width, height, content, translateRect(source, dx, dy), source);
+}
+
+/**
+ * The diffs for putting `content` (dest.width x dest.height cells) down at
+ * `dest` - a paste (issue #61), or with `clear` the second half of a move:
+ * `clear` is left transparent first. Transparent cells of the content are
+ * see-through, and whatever lands outside the image is dropped.
+ */
+export function placeDiffs(
+  pixels: Uint8Array,
+  width: number,
+  height: number,
+  content: Uint8Array,
+  dest: Rect,
+  clear?: Rect,
+): CellDiff[] {
   const result = Uint8Array.from(pixels);
-  for (const diff of eraseRect(pixels, width, height, source)) result[diff.index] = diff.newValue;
-  for (let cy = 0; cy < source.height; cy++) {
-    const y = source.y + cy + dy;
+  if (clear) for (const diff of eraseRect(pixels, width, height, clear)) result[diff.index] = diff.newValue;
+  for (let cy = 0; cy < dest.height; cy++) {
+    const y = dest.y + cy;
     if (y < 0 || y >= height) continue;
-    for (let cx = 0; cx < source.width; cx++) {
-      const x = source.x + cx + dx;
+    for (let cx = 0; cx < dest.width; cx++) {
+      const x = dest.x + cx;
       if (x < 0 || x >= width) continue;
-      const value = content[cy * source.width + cx];
+      const value = content[cy * dest.width + cx];
       if (value !== TRANSPARENT_INDEX) result[y * width + x] = value;
     }
   }
-  // Only the cells the move can touch: the source and destination rectangles.
+  // Only the cells this can touch: the cleared and destination rectangles.
   const diffs: CellDiff[] = [];
   const seen = new Set<number>();
-  for (const rect of [source, translateRect(source, dx, dy)]) {
+  for (const rect of clear ? [clear, dest] : [dest]) {
     const clipped = clipRect(rect, width, height);
     if (!clipped) continue;
     for (let y = clipped.y; y < clipped.y + clipped.height; y++) {

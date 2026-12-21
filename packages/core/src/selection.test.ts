@@ -7,6 +7,7 @@ import {
   copyRect,
   eraseRect,
   moveDiffs,
+  placeDiffs,
   rectContains,
   rectFromCorners,
   rectsEqual,
@@ -138,6 +139,17 @@ describe("moveDiffs", () => {
     const pixels = Uint8Array.from([1, 0, 2, 3]);
     const source = { x: 0, y: 0, width: 2, height: 2 };
     expect(moveDiffs(pixels, 2, 2, source, copyRect(pixels, 2, source), 0, 0)).toEqual([]);
+  });
+});
+
+describe("placeDiffs (paste)", () => {
+  it("puts content down without clearing anything, see-through and clipped to the image", () => {
+    // 1 1 1
+    const pixels = Uint8Array.from([1, 1, 1]);
+    const content = Uint8Array.from([5, 0, 6]);
+    const diffs = placeDiffs(pixels, 3, 1, content, { x: 1, y: 0, width: 3, height: 1 });
+    // 5 lands on x=1, the transparent cell keeps x=2's 1, 6 falls off the edge
+    expect(diffs).toEqual([{ index: 1, prevValue: 1, newValue: 5 }]);
   });
 });
 

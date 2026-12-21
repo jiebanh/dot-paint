@@ -1,6 +1,6 @@
 import type { BrushShape } from "@dot-paint/core";
 import { createDocument, deserialize, Document, serialize, TRANSPARENT_INDEX } from "@dot-paint/core";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { BUILT_IN_THEMES } from "./builtInThemes";
 import { BrushSizeControl } from "./components/BrushSizeControl";
 import { Canvas, type PaintTool, type ToolKind, usesBrush } from "./components/Canvas";
@@ -78,11 +78,14 @@ export function App() {
     setZoom(autoZoom(current.width, current.height));
   }, [doc]);
 
-  useSelectionShortcuts(selection !== null, floating !== null, selectionActions);
+  // A paste floats like a move (issue #61), so switch to the tool that drags it.
+  const switchToSelectTool = useCallback(() => setTool((t) => ({ ...t, kind: "select" })), []);
+  useSelectionShortcuts(selection !== null, floating !== null, selectionActions, switchToSelectTool);
 
-  // Switching tools puts a floating move down (issue #60).
+  // Switching to a painting tool puts a floating move or paste down (issue
+  // #60); switching to the select tool - the one that drags it - leaves it floating.
   useEffect(() => {
-    selectionActions.commit();
+    if (tool.kind !== "select") selectionActions.commit();
   }, [tool.kind, selectionActions]);
 
   // The selected palette index can outlive the palette it was chosen from - a

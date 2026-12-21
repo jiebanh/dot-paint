@@ -169,7 +169,7 @@ stroke:
    newValue>` for the stroke.
 3. Flush as one `applyEdit` on pointer-up.
 
-### selection (issues #59, #60)
+### selection (issues #59-#61)
 
 The selection is a `Rect` (`{x, y, width, height}` in cells, `packages/core/src/selection.ts`)
 held as React state (`packages/web/src/hooks/useSelection.ts`), like zoom - **not** part of
@@ -189,7 +189,7 @@ what is done *to* the selection is.
 - Switching frames keeps the selection (the same rectangle applies to whichever frame is
   active); replacing the document (new/open/VSCode init) drops it.
 - Shown as a display-only "marching ants" SVG overlay in `Canvas.tsx`, drawn in CSS pixels so
-  it looks the same at every zoom. Copy/paste (#61) builds on this `Rect`.
+  it looks the same at every zoom.
 
 Moving the selection's contents (#60):
 
@@ -211,6 +211,25 @@ Moving the selection's contents (#60):
   reordered) - hence `Document.applyEdit(diffs, frameIndex?)`. A frame switch puts the
   move down there rather than carrying it to the new frame; if that frame was removed
   meanwhile, the move is dropped.
+
+Copy, cut and paste (#61):
+
+- The clipboard is in memory (`useSelection.ts`), holding palette indices - the system
+  clipboard has no format for those. There is one per window, so it outlives the document it
+  was copied from and pastes into another one (indices as they are, so they take the other
+  theme's colors). Copy also puts a unique marker text on the system clipboard, and paste only
+  goes ahead while the system clipboard still holds it: copying something else elsewhere in
+  between is not answered with stale pixels.
+- Wired to the `copy` / `cut` / `paste` DOM events rather than to Ctrl/Cmd+C/X/V keydowns: in a
+  VS Code webview those keys are taken by VS Code's own edit commands, which reach the page only
+  as these events. Left alone in text fields, with a dialog open, or with page text selected.
+- Copy takes what the selection shows (a floating move's contents included). Cut is copy plus
+  erase - one undo step.
+- A paste is a `FloatingMove` with `pasted: true` (nothing lifted, so no source to clear,
+  `placeDiffs()` without `clear`), placed where it was copied from (moved inside the image if
+  the document is smaller), and the tool switches to select. From there it is moved, put
+  down (one undo step) and cancelled exactly like a move; switching *to* the select tool
+  never puts a floating move or paste down, only switching to a painting tool does.
 
 ### rendering
 

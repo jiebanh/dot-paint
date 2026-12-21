@@ -4,7 +4,6 @@ import {
   ellipseDiffs,
   floodFill,
   lineDiffs,
-  moveDiffs,
   rectContains,
   rectFromCorners,
   rectsEqual,
@@ -15,7 +14,7 @@ import {
 } from "@dot-paint/core";
 import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDocument } from "../hooks/useDocument";
-import type { FloatingMove } from "../hooks/useSelection";
+import { type FloatingMove, floatingDiffs } from "../hooks/useSelection";
 import { isShortcutKeyEvent } from "../shortcutKeys";
 import { VIEWPORT_SIZE } from "../zoom";
 import type { ColorPreview } from "./PaletteEditor";
@@ -47,7 +46,7 @@ interface CanvasProps {
    */
   selection?: Rect | null;
   onSelectionChange?: (selection: Rect | null) => void;
-  /** The selection's contents being moved (issue #60), previewed here until the caller commits it. */
+  /** The selection's contents being moved (issue #60) or a paste (#61), previewed here until the caller commits it. */
   floating?: FloatingMove | null;
   /** Dragging inside the selection with the select tool: move its contents to dx/dy cells from where they were lifted. */
   onMoveSelection?: (dx: number, dy: number) => void;
@@ -250,12 +249,10 @@ export function Canvas({
 
     const activeFrameIndex = state.activeFrameIndex;
     let frames = state.frames;
-    // A floating move (lifted from this frame) is shown as if put down already.
+    // A floating move or paste (above this frame) is shown as if put down already.
     const activeFrame = state.frames[activeFrameIndex];
     const floatDiffs =
-      floating && floating.frame === activeFrame
-        ? moveDiffs(activeFrame, state.width, state.height, floating.source, floating.content, floating.dx, floating.dy)
-        : null;
+      floating && floating.frame === activeFrame ? floatingDiffs(floating, activeFrame, state.width, state.height) : null;
     if (previewDiffs || floatDiffs) {
       const pixels = Uint8Array.from(activeFrame);
       for (const diff of floatDiffs ?? []) pixels[diff.index] = diff.newValue;
