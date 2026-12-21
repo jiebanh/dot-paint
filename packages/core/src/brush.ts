@@ -114,3 +114,52 @@ export class Stroke {
     return diffs;
   }
 }
+
+/**
+ * The diffs for one straight line from (x0, y0) to (x1, y1) drawn with the
+ * given brush (line tool, issue #57). A single call covers the whole line,
+ * so committing it is one undo step. Endpoints may lie outside the canvas:
+ * cells that fall off the edge are simply clipped.
+ */
+export function lineDiffs(
+  pixels: Uint8Array,
+  width: number,
+  height: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  shape: BrushShape,
+  size: number,
+  paletteIndex: number,
+): { index: number; prevValue: number; newValue: number }[] {
+  // walkLine breaks ties toward its starting end, so dragging the same two
+  // points in opposite directions would give different lines. Always walking
+  // from the same end makes the result depend only on the two points.
+  if (x1 < x0 || (x1 === x0 && y1 < y0)) {
+    [x0, y0, x1, y1] = [x1, y1, x0, y0];
+  }
+  const stroke = new Stroke(pixels, width, height, shape, size, paletteIndex);
+  stroke.addPoint(x0, y0);
+  stroke.addPoint(x1, y1);
+  return stroke.finish();
+}
+
+/** tan(22.5°): the boundary between snapping to an axis and snapping to a diagonal. */
+const SNAP_AXIS_RATIO = Math.tan(Math.PI / 8);
+
+/**
+ * Moves (x1, y1) so the line from (x0, y0) is horizontal, vertical or at 45°,
+ * whichever direction is nearest (Shift while drawing a line, issue #57). A diagonal
+ * takes the longer of the two distances, so the end follows the pointer.
+ */
+export function snapLine(x0: number, y0: number, x1: number, y1: number): { x: number; y: number } {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const adx = Math.abs(dx);
+  const ady = Math.abs(dy);
+  if (ady <= adx * SNAP_AXIS_RATIO) return { x: x1, y: y0 };
+  if (adx <= ady * SNAP_AXIS_RATIO) return { x: x0, y: y1 };
+  const d = Math.max(adx, ady);
+  return { x: x0 + Math.sign(dx) * d, y: y0 + Math.sign(dy) * d };
+}
