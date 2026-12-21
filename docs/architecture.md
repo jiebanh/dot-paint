@@ -169,6 +169,27 @@ stroke:
    newValue>` for the stroke.
 3. Flush as one `applyEdit` on pointer-up.
 
+### selection (issue #59)
+
+The selection is a `Rect` (`{x, y, width, height}` in cells, `packages/core/src/selection.ts`)
+held as React state in `App.tsx`, next to zoom - **not** part of `DotDocument`. It is never
+serialized and never pushed to history, so selecting/deselecting is not an undo step; only
+what is done *to* the selection is.
+
+- The select tool drags out a rectangle; a click that never leaves its starting cell
+  deselects (so "click away" works without a separate hit test). Escape deselects,
+  Ctrl/Cmd+A selects the whole image (`packages/web/src/hooks/useSelectionShortcuts.ts`).
+- Delete/Backspace erases the selected cells of the active frame to transparent with
+  `eraseRect()` - one `applyEdit`, so one undo step.
+- While a selection exists, painting is confined to it whichever tool is active: brush and
+  line diffs go through `clipDiffsToRect()` (preview and commit alike), and `floodFill()`
+  takes the rectangle as `bounds`, treating its edge as a wall rather than clipping a fill
+  that already spread outside.
+- Switching frames keeps the selection (the same rectangle applies to whichever frame is
+  active); replacing the document (new/open/VSCode init) drops it.
+- Shown as a display-only "marching ants" SVG overlay in `Canvas.tsx`, drawn in CSS pixels so
+  it looks the same at every zoom. Moving (#60) and copy/paste (#61) build on this `Rect`.
+
 ### rendering
 
 `render(doc: DotDocument): Uint8ClampedArray` is a pure function: index buffer + active

@@ -1,11 +1,25 @@
-import type { BrushShape, CellDiff, Document } from "@dot-paint/core";
-import { floodFill, render, Stroke } from "@dot-paint/core";
+import type { BrushShape, CellDiff, Document, Rect } from "@dot-paint/core";
+import {
+  clipDiffsToRect,
+  floodFill,
+  lineDiffs,
+  rectFromCorners,
+  rectsEqual,
+  render,
+  Stroke,
+  snapLine,
+} from "@dot-paint/core";
 import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDocument } from "../hooks/useDocument";
 import { VIEWPORT_SIZE } from "../zoom";
 import type { ColorPreview } from "./PaletteEditor";
 
-export type ToolKind = "brush" | "bucket";
+export type ToolKind = "brush" | "line" | "bucket" | "select";
+
+/** Tools that draw with the brush shape and size settings (brush, and the line tool from issue #57). */
+export function usesBrush(kind: ToolKind): boolean {
+  return kind === "brush" || kind === "line";
+}
 
 export interface PaintTool {
   kind: ToolKind;
@@ -18,6 +32,13 @@ interface CanvasProps {
   document: Document;
   tool: PaintTool;
   colorPreview?: ColorPreview | null;
+  /**
+   * The selection rectangle (issue #59), owned by the caller - it is not part
+   * of the document and never goes through history. While set, painting is
+   * confined to it.
+   */
+  selection?: Rect | null;
+  onSelectionChange?: (selection: Rect | null) => void;
   scale?: number;
   /** Options menu settings (issue #38) - all optional so Canvas keeps working with sane defaults on its own. */
   checkerColorA?: string;
@@ -47,6 +68,8 @@ export function Canvas({
   document: doc,
   tool,
   colorPreview = null,
+  selection = null,
+  onSelectionChange,
   scale = 16,
   checkerColorA = "#cccccc",
   checkerColorB = "#ffffff",
@@ -70,7 +93,24 @@ export function Canvas({
   const viewLayoutRef = useRef<{ doc: Document; width: number; height: number; margin: number } | null>(null);
   const state = useDocument(doc);
   const strokeRef = useRef<Stroke | null>(null);
-  const [previewDiffs, setPreviewDiffs] = useState<CellDiff[] | null>(null);
+  // Line tool (issue #57): where the drag started, and the line as last previewed,
+  // which is exactly what gets committed on release.
+  const lineRef = useRef<{ x: number; y: number; diffs: CellDiff[] } | null>(null);
+  const [previewDiffs, setRawPreviewDiffs] = useState<CellDiff[] | null>(null);
+  /** The selection drag in progress: its anchor cell, and whether the pointer has left that cell yet. */
+  const selectDragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+
+  /** While there is a selection, painting only reaches the cells inside it - previews and commits alike. */
+  function confine(diffs: CellDiff[]): CellDiff[] {
+    return selection ? clipDiffsToRect(diffs, state.width, selection) : diffs;
+  }
+  function setPreviewDiffs(diffs: CellDiff[] | null) {
+    setRawPreviewDiffs(diffs && confine(diffs));
+  }
+  function applyEdit(diffs: CellDiff[]) {
+    const confined = confine(diffs);
+    if (confined.length > 0) doc.applyEdit(confined);
+  }
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -115,14 +155,29 @@ export function Canvas({
 
     const activePixels = state.frames[state.activeFrameIndex];
 
+    if (tool.kind === "select") {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      selectDragRef.current = { x, y, moved: false };
+      return;
+    }
+
     if (tool.kind === "bucket") {
       // Click to confirm, not drag: one fill is one undo step, no stroke to track.
-      const diffs = floodFill(activePixels, state.width, state.height, x, y, tool.paletteIndex);
+      // A selection walls the fill in rather than clipping it afterwards.
+      const diffs = floodFill(activePixels, state.width, state.height, x, y, tool.paletteIndex, selection ?? undefined);
       if (diffs.length > 0) doc.applyEdit(diffs);
       return;
     }
 
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (tool.kind === "line") {
+      const diffs = lineDiffs(activePixels, state.width, state.height, x, y, x, y, tool.shape, tool.size, tool.paletteIndex);
+      lineRef.current = { x, y, diffs };
+      setPreviewDiffs(diffs);
+      return;
+    }
+
     const stroke = new Stroke(activePixels, state.width, state.height, tool.shape, tool.size, tool.paletteIndex);
     stroke.addPoint(x, y);
     strokeRef.current = stroke;
@@ -130,6 +185,38 @@ export function Canvas({
   }
 
   function handlePointerMove(e: PointerEvent<HTMLCanvasElement>) {
+    const drag = selectDragRef.current;
+    if (drag) {
+      const { x, y } = cellFromPointer(e);
+      if (!drag.moved && x === drag.x && y === drag.y) return;
+      drag.moved = true;
+      const next = rectFromCorners(drag.x, drag.y, x, y);
+      if (!rectsEqual(next, selection)) onSelectionChange?.(next);
+      return;
+    }
+
+    const line = lineRef.current;
+    if (line) {
+      const pointer = cellFromPointer(e);
+      // Shift snaps to horizontal / vertical / 45°; the snapped end may leave
+      // the canvas, and lineDiffs clips whatever falls outside.
+      const end = e.shiftKey ? snapLine(line.x, line.y, pointer.x, pointer.y) : pointer;
+      line.diffs = lineDiffs(
+        state.frames[state.activeFrameIndex],
+        state.width,
+        state.height,
+        line.x,
+        line.y,
+        end.x,
+        end.y,
+        tool.shape,
+        tool.size,
+        tool.paletteIndex,
+      );
+      setPreviewDiffs(line.diffs);
+      return;
+    }
+
     const stroke = strokeRef.current;
     if (!stroke) return;
     const { x, y } = cellFromPointer(e);
@@ -138,12 +225,29 @@ export function Canvas({
   }
 
   function commitStroke() {
+    const drag = selectDragRef.current;
+    if (drag) {
+      selectDragRef.current = null;
+      // A click that never left its cell is a "click away": it deselects
+      // rather than making a 1x1 selection.
+      if (!drag.moved) onSelectionChange?.(null);
+      return;
+    }
+
+    const line = lineRef.current;
+    if (line) {
+      lineRef.current = null;
+      setPreviewDiffs(null);
+      applyEdit(line.diffs);
+      return;
+    }
+
     const stroke = strokeRef.current;
     strokeRef.current = null;
     if (!stroke) return;
     const diffs = stroke.finish();
     setPreviewDiffs(null);
-    if (diffs.length > 0) doc.applyEdit(diffs);
+    applyEdit(diffs);
   }
 
   const canvasWidth = state.width * scale;
@@ -264,6 +368,37 @@ export function Canvas({
               background: `repeating-conic-gradient(${checkerColorA} 0% 25%, ${checkerColorB} 0% 50%) 0 0 / ${scale * checkerUnit * 2}px ${scale * checkerUnit * 2}px`,
             }}
           />
+          {selection && (
+            // Marching ants: a solid white line under an animated dashed black
+            // one, so the outline stays visible over any color. Drawn in CSS
+            // pixels (not a viewBox in image cells) so the dashes and line
+            // width stay the same at every zoom.
+            <svg
+              width={canvasWidth}
+              height={canvasHeight}
+              style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
+            >
+              <rect
+                x={selection.x * scale + 0.5}
+                y={selection.y * scale + 0.5}
+                width={Math.max(selection.width * scale - 1, 0)}
+                height={Math.max(selection.height * scale - 1, 0)}
+                fill="none"
+                stroke="#fff"
+              />
+              <rect
+                x={selection.x * scale + 0.5}
+                y={selection.y * scale + 0.5}
+                width={Math.max(selection.width * scale - 1, 0)}
+                height={Math.max(selection.height * scale - 1, 0)}
+                fill="none"
+                stroke="#000"
+                strokeDasharray="4 4"
+              >
+                <animate attributeName="stroke-dashoffset" from="0" to="8" dur="0.6s" repeatCount="indefinite" />
+              </rect>
+            </svg>
+          )}
           {showGuides && (
             <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
               {guideFractions(guideDivisions).map((f) => (

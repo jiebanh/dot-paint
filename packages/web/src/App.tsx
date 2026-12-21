@@ -1,9 +1,9 @@
-import type { BrushShape } from "@dot-paint/core";
+import type { BrushShape, Rect } from "@dot-paint/core";
 import { createDocument, deserialize, Document, serialize, TRANSPARENT_INDEX } from "@dot-paint/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BUILT_IN_THEMES } from "./builtInThemes";
 import { BrushSizeControl } from "./components/BrushSizeControl";
-import { Canvas, type PaintTool, type ToolKind } from "./components/Canvas";
+import { Canvas, type PaintTool, type ToolKind, usesBrush } from "./components/Canvas";
 import { ColorPickerPanel } from "./components/ColorPickerPanel";
 import { FileMenu } from "./components/FileMenu";
 import { FrameStrip } from "./components/FrameStrip";
@@ -16,6 +16,7 @@ import { UndoRedoControls } from "./components/UndoRedoControls";
 import { ZoomControl } from "./components/ZoomControl";
 import { useCanvasNavigationKeys } from "./hooks/useCanvasNavigationKeys";
 import { useDocument } from "./hooks/useDocument";
+import { useSelectionShortcuts } from "./hooks/useSelectionShortcuts";
 import { isVsCodeWebview, onHostMessage, postToHost } from "./io/vscodeBridge";
 import { loadSettings, PANEL_IDS, saveSettings } from "./settings";
 import { autoZoom } from "./zoom";
@@ -42,6 +43,11 @@ export function App() {
   const state = useDocument(doc);
   const [tool, setTool] = useState<PaintTool>({ kind: "brush", shape: "square", size: 1, paletteIndex: 1 });
   const [colorPreview, setColorPreview] = useState<ColorPreview | null>(null);
+  // The selection (issue #59) is view state, like zoom: outside the document,
+  // never saved and never undone. It survives switching frames (the same
+  // rectangle applies to whichever frame is active) and tools (so painting
+  // stays confined to it), and is only dropped when the document is replaced.
+  const [selection, setSelection] = useState<Rect | null>(null);
   const [zoom, setZoom] = useState(() => autoZoom(16, 16));
   const [settings, setSettings] = useState(() => loadSettings());
   const canvasViewportRef = useRef<HTMLDivElement>(null);
@@ -58,7 +64,10 @@ export function App() {
   useEffect(() => {
     const current = doc.getState();
     setZoom(autoZoom(current.width, current.height));
+    setSelection(null);
   }, [doc]);
+
+  useSelectionShortcuts(doc, selection, setSelection);
 
   // The selected palette index can outlive the palette it was chosen from - a
   // new/opened document's theme, an applied theme, or undoing a palette-add
@@ -125,7 +134,7 @@ export function App() {
     tool: (
       <fieldset>
         <legend>tool</legend>
-        {(["brush", "bucket"] as ToolKind[]).map((kind) => (
+        {(["brush", "line", "bucket", "select"] as ToolKind[]).map((kind) => (
           <label key={kind} style={{ display: "block" }}>
             <input
               type="radio"
@@ -137,13 +146,13 @@ export function App() {
           </label>
         ))}
 
-        <div style={{ display: "flex", gap: 8, marginTop: 8, opacity: tool.kind === "brush" ? 1 : 0.5 }}>
+        <div style={{ display: "flex", gap: 8, marginTop: 8, opacity: usesBrush(tool.kind) ? 1 : 0.5 }}>
           {(["square", "circle"] as BrushShape[]).map((shape) => (
             <label key={shape} style={{ display: "flex", alignItems: "center", gap: 4 }}>
               <input
                 type="radio"
                 name="shape"
-                disabled={tool.kind !== "brush"}
+                disabled={!usesBrush(tool.kind)}
                 checked={tool.shape === shape}
                 onChange={() => setTool((t) => ({ ...t, shape }))}
               />
@@ -156,7 +165,7 @@ export function App() {
           <BrushSizeControl
             size={tool.size}
             onChange={(size) => setTool((t) => ({ ...t, size }))}
-            disabled={tool.kind !== "brush"}
+            disabled={!usesBrush(tool.kind)}
           />
         </div>
       </fieldset>
@@ -223,6 +232,8 @@ export function App() {
             document={doc}
             tool={tool}
             colorPreview={colorPreview}
+            selection={selection}
+            onSelectionChange={setSelection}
             scale={zoom}
             viewportRef={canvasViewportRef}
             checkerColorA={settings.transparentCheckerColorA}
