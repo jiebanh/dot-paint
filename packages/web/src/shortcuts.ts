@@ -44,6 +44,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["Q", "E"], action: "zoom out / in (around the pointer when it is over the canvas)" },
       { keys: [`${MOD_LABEL} + wheel`], action: "zoom around the pointer" },
       { keys: ["Space + drag", "middle-button drag"], action: "move the view" },
+      { keys: ["Z"], action: "center the picture in the view" },
     ],
   },
   {
