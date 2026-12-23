@@ -15,7 +15,7 @@ import { ShortcutHelpDialog } from "./components/ShortcutHelpDialog";
 import { ThemeLibraryPanel } from "./components/ThemeLibraryPanel";
 import { UndoRedoControls } from "./components/UndoRedoControls";
 import { ZoomControl } from "./components/ZoomControl";
-import { useCanvasNavigationKeys } from "./hooks/useCanvasNavigationKeys";
+import { centerViewport, useCanvasNavigationKeys } from "./hooks/useCanvasNavigationKeys";
 import { useDocument } from "./hooks/useDocument";
 import { usePaletteKeys } from "./hooks/usePaletteKeys";
 import { useToolKeys } from "./hooks/useToolKeys";
@@ -275,11 +275,22 @@ export function App() {
             checkerUnit={settings.transparentCheckerUnit}
             viewportBackground={settings.canvasBackgroundColor}
             scrollMargin={settings.canvasScrollMargin}
+            viewportWidth={settings.canvasViewportWidth}
+            viewportHeight={settings.canvasViewportHeight}
             showGuides={settings.guidesEnabled}
             guideDivisions={settings.guideDivisions}
             guideColor={settings.guideColor}
           />
-          <ZoomControl zoom={zoom} onChange={setZoom} />
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <ZoomControl zoom={zoom} onChange={setZoom} />
+            <button
+              type="button"
+              onClick={() => canvasViewportRef.current && centerViewport(canvasViewportRef.current)}
+              title="center the picture in the view, keeping the zoom (Z)"
+            >
+              Center
+            </button>
+          </div>
           {state.frames.length > 1 ? (
             <FrameStrip document={doc} />
           ) : (

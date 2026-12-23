@@ -8,7 +8,8 @@ export const MAX_ZOOM = ZOOM_PRESETS[ZOOM_PRESETS.length - 1];
 const AUTO_FIT_TARGET = 512;
 
 /**
- * Canvas's on-screen viewport box size (packages/web/src/components/Canvas.tsx).
+ * Default on-screen size of Canvas's viewport box (packages/web/src/components/Canvas.tsx);
+ * the Options dialog can change it (settings.ts's canvasViewportWidth/Height, issue #68).
  * Larger than AUTO_FIT_TARGET on purpose: at MAX_SIZE (512px), the canvas at
  * its default auto-fit zoom should sit with room to spare, not flush against
  * the viewport edge where drawing near the border is awkward and scrolling

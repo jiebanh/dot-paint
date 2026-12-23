@@ -41,6 +41,7 @@ showed up elsewhere (e.g. `BrushSizeControl`'s old local `MAX_SIZE` vs. core's `
 | `NEW_DOCUMENT_SIZE_PRESETS` | `NewDocumentDialog.tsx` | Quick-pick canvas sizes; the dialog's own slider still goes up to core's `MAX_SIZE`. |
 | `MAX_PNG_EXPORT_SIZE` | `SaveAsDialog.tsx` | PNG export scale ceiling (caps output width/height). Unrelated to core's `MAX_SIZE`, though it happens to share the value 512. |
 | `MAX_CANVAS_SCROLL_MARGIN` | `OptionsDialog.tsx` | Ceiling for the `canvasScrollMargin` setting's slider (see settings.ts below). |
+| `MIN_CANVAS_VIEWPORT_SIZE` / `MAX_CANVAS_VIEWPORT_SIZE` | `OptionsDialog.tsx` | Bounds (256 / 2048) of the `canvasViewportWidth`/`canvasViewportHeight` sliders - the canvas area's on-screen size, margins included (issue #68). |
 
 ## packages/web/src/zoom.ts
 
@@ -55,7 +56,7 @@ from elsewhere.
 | `MIN_ZOOM` / `MAX_ZOOM` | First/last of `ZOOM_PRESETS` - the slider's bounds. |
 | `AUTO_FIT_TARGET` (private) | Target on-screen size `autoZoom()` fits a new document's longer side into. |
 | `stepZoom()` (function) | One `ZOOM_PRESETS` step in/out (`limits.ts`'s `stepPreset()`) - Q/E and Ctrl+wheel. |
-| `VIEWPORT_SIZE` | `Canvas`'s fixed on-screen box size - deliberately larger than `AUTO_FIT_TARGET` so the default zoom doesn't sit flush against the edge (see the comment at its definition). |
+| `VIEWPORT_SIZE` | Default on-screen size of `Canvas`'s viewport box (the `canvasViewportWidth`/`canvasViewportHeight` settings' default, and `Canvas`'s own `viewportWidth`/`viewportHeight` prop default) - deliberately larger than `AUTO_FIT_TARGET` so the default zoom doesn't sit flush against the edge (see the comment at its definition). |
 
 ## packages/web/src/settings.ts
 
@@ -64,7 +65,7 @@ above (these are meant to be changed via `OptionsDialog` and remembered, not jus
 
 | Constant | Meaning |
 | --- | --- |
-| `DEFAULT_SETTINGS` | The full default `AppSettings` object - checker colors/size, canvas/page background, canvas scroll margin, guides, panel placement. Its `canvasScrollMargin` default (128) is also `Canvas.tsx`'s own `scrollMargin` prop default, for callers that don't pass one. |
+| `DEFAULT_SETTINGS` | The full default `AppSettings` object - checker colors/size, canvas/page background, canvas scroll margin, canvas area size, guides, panel placement. Its `canvasScrollMargin` default (128) is also `Canvas.tsx`'s own `scrollMargin` prop default, for callers that don't pass one. |
 | `GUIDE_DIVISION_OPTIONS` | Allowed guide-line division counts (powers of 2 only). |
 | `PANEL_IDS` / `PANEL_LABELS` | The sidebar panels `OptionsDialog`'s placement UI and `App.tsx`'s layout both iterate over. |
 

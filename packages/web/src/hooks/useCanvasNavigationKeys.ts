@@ -21,9 +21,23 @@ const SCROLL_DIRECTIONS = new Map<string, readonly [number, number]>([
 ]);
 
 /**
+ * Scrolls the viewport so the picture's center is at the viewport's center,
+ * keeping the zoom (issue #69). Canvas centers the picture inside its
+ * scrolled content (the same scroll margin on every side), so the picture's
+ * center is the middle of the scroll range - no need to know the viewport,
+ * margin or canvas size. When nothing scrolls the range is 0 and this does
+ * nothing, as the picture is already centered then.
+ */
+export function centerViewport(el: HTMLElement): void {
+  el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
+}
+
+/**
  * Mouse-assist keys (issue #24): W/A/S/D scroll the canvas viewport while
- * held, Q/E zoom out/in one preset. Listens on window, so they work wherever
- * focus is, except in a text field or while a dialog is open.
+ * held, Q/E zoom out/in one preset, Z centers the picture (issue #69).
+ * Listens on window, so they work wherever focus is, except in a text field
+ * or while a dialog is open.
  */
 export function useCanvasNavigationKeys(viewportRef: RefObject<HTMLElement>, setZoom: Dispatch<SetStateAction<number>>) {
   useEffect(() => {
@@ -65,6 +79,12 @@ export function useCanvasNavigationKeys(viewportRef: RefObject<HTMLElement>, set
         if (e.repeat) return;
         const direction = e.code === "KeyE" ? 1 : -1;
         setZoom((zoom) => stepZoom(zoom, direction));
+        return;
+      }
+
+      if (e.code === "KeyZ") {
+        e.preventDefault();
+        if (viewportRef.current) centerViewport(viewportRef.current);
       }
     }
 

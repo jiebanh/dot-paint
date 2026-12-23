@@ -1,3 +1,5 @@
+import { VIEWPORT_SIZE } from "./zoom";
+
 export interface AppSettings {
   transparentCheckerColorA: string;
   transparentCheckerColorB: string;
@@ -9,6 +11,9 @@ export interface AppSettings {
   pageBackgroundColor: string;
   /** Breathing room (px) kept around the canvas when scrolled to an edge (see Canvas.tsx). */
   canvasScrollMargin: number;
+  /** On-screen size (px) of the canvas viewport box, margins included (issue #68). */
+  canvasViewportWidth: number;
+  canvasViewportHeight: number;
   guidesEnabled: boolean;
   /** How many equal parts to divide the canvas into, per axis - must be a power of 2 (see GUIDE_DIVISION_OPTIONS). */
   guideDivisions: number;
@@ -39,6 +44,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   canvasBackgroundColor: "#e5e5e5",
   pageBackgroundColor: "#ffffff",
   canvasScrollMargin: 128,
+  canvasViewportWidth: VIEWPORT_SIZE,
+  canvasViewportHeight: VIEWPORT_SIZE,
   guidesEnabled: false,
   guideDivisions: 2,
   guideColor: "#ff0000",
