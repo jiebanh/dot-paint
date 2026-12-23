@@ -31,3 +31,11 @@ export const MAX_PNG_EXPORT_SIZE = 512;
 
 /** Upper bound for the canvas scroll margin slider in OptionsDialog (settings.ts's canvasScrollMargin). */
 export const MAX_CANVAS_SCROLL_MARGIN = 256;
+
+/**
+ * Bounds for the canvas viewport width/height sliders in OptionsDialog
+ * (settings.ts's canvasViewportWidth/Height, issue #68) - the on-screen box,
+ * margins included. Default is zoom.ts's VIEWPORT_SIZE.
+ */
+export const MIN_CANVAS_VIEWPORT_SIZE = 256;
+export const MAX_CANVAS_VIEWPORT_SIZE = 2048;

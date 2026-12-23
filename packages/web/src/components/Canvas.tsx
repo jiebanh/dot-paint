@@ -61,6 +61,9 @@ interface CanvasProps {
   viewportBackground?: string;
   /** Breathing room (px) kept around the canvas when scrolled to an edge - see the comment at its use below. */
   scrollMargin?: number;
+  /** On-screen size (px) of the scrollable viewport box, margins included (issue #68). Default: zoom.ts's VIEWPORT_SIZE. */
+  viewportWidth?: number;
+  viewportHeight?: number;
   /** Guide lines (issue #46) - a display-only overlay, never part of the document or its PNG export. */
   showGuides?: boolean;
   /** Equal parts per axis; must be a power of 2 (see settings.ts's GUIDE_DIVISION_OPTIONS). */
@@ -82,10 +85,10 @@ interface CanvasProps {
  */
 const WHEEL_DELTA_PER_ZOOM_STEP = 50;
 
-/** deltaMode 1 (lines, Firefox with a mouse) and 2 (pages) converted to roughly the pixels deltaMode 0 would report. */
-function wheelDeltaPixels(e: WheelEvent): number {
+/** deltaMode 1 (lines, Firefox with a mouse) and 2 (pages, one `pageSize` each) converted to roughly the pixels deltaMode 0 would report. */
+function wheelDeltaPixels(e: WheelEvent, pageSize: number): number {
   if (e.deltaMode === 1) return e.deltaY * 16;
-  if (e.deltaMode === 2) return e.deltaY * VIEWPORT_SIZE;
+  if (e.deltaMode === 2) return e.deltaY * pageSize;
   return e.deltaY;
 }
 
@@ -185,6 +188,8 @@ export function Canvas({
   checkerUnit = 0.5,
   viewportBackground = "#e5e5e5",
   scrollMargin = 128,
+  viewportWidth = VIEWPORT_SIZE,
+  viewportHeight = VIEWPORT_SIZE,
   showGuides = false,
   guideDivisions = 2,
   guideColor = "#ff0000",
@@ -218,7 +223,14 @@ export function Canvas({
     viewY: null,
   });
   /** The layout the viewport's scroll offset was last set for. */
-  const viewLayoutRef = useRef<{ doc: Document; width: number; height: number; margin: number } | null>(null);
+  const viewLayoutRef = useRef<{
+    doc: Document;
+    width: number;
+    height: number;
+    margin: number;
+    viewportWidth: number;
+    viewportHeight: number;
+  } | null>(null);
   const state = useDocument(doc);
   const strokeRef = useRef<Stroke | null>(null);
   // Line tool (issue #57) and ellipse tool (issue #58): where the drag started,
@@ -428,8 +440,8 @@ export function Canvas({
   const canvasHeight = state.height * scale;
 
   /** Where the canvas starts inside the scrolled content, along one axis - mirrors the centering layer's sizing below. */
-  function canvasOffset(canvasSize: number, margin: number): number {
-    return (Math.max(VIEWPORT_SIZE, canvasSize + margin * 2) - canvasSize) / 2;
+  function canvasOffset(canvasSize: number, margin: number, viewportSize: number): number {
+    return (Math.max(viewportSize, canvasSize + margin * 2) - canvasSize) / 2;
   }
 
   // Measured here, while rendering, because this is the last moment the DOM
@@ -446,7 +458,9 @@ export function Canvas({
     (viewLayout.doc !== doc ||
       viewLayout.width !== canvasWidth ||
       viewLayout.height !== canvasHeight ||
-      viewLayout.margin !== scrollMargin)
+      viewLayout.margin !== scrollMargin ||
+      viewLayout.viewportWidth !== viewportWidth ||
+      viewLayout.viewportHeight !== viewportHeight)
   ) {
     if (viewLayout.doc !== doc) {
       // A different document starts centered rather than at the old one's spot.
@@ -461,8 +475,12 @@ export function Canvas({
         viewY = pointer.y - rect.top - viewportEl.clientTop;
       }
       viewAnchorRef.current = {
-        x: (viewportEl.scrollLeft + viewX - canvasOffset(viewLayout.width, viewLayout.margin)) / viewLayout.width,
-        y: (viewportEl.scrollTop + viewY - canvasOffset(viewLayout.height, viewLayout.margin)) / viewLayout.height,
+        x:
+          (viewportEl.scrollLeft + viewX - canvasOffset(viewLayout.width, viewLayout.margin, viewLayout.viewportWidth)) /
+          viewLayout.width,
+        y:
+          (viewportEl.scrollTop + viewY - canvasOffset(viewLayout.height, viewLayout.margin, viewLayout.viewportHeight)) /
+          viewLayout.height,
         viewX: pointer ? viewX : null,
         viewY: pointer ? viewY : null,
       };
@@ -473,19 +491,28 @@ export function Canvas({
   useLayoutEffect(() => {
     const el = viewport.current;
     if (!el) return;
-    viewLayoutRef.current = { doc, width: canvasWidth, height: canvasHeight, margin: scrollMargin };
+    viewLayoutRef.current = {
+      doc,
+      width: canvasWidth,
+      height: canvasHeight,
+      margin: scrollMargin,
+      viewportWidth,
+      viewportHeight,
+    };
     const anchor = viewAnchorRef.current;
     const viewX = anchor.viewX ?? el.clientWidth / 2;
     const viewY = anchor.viewY ?? el.clientHeight / 2;
-    el.scrollLeft = anchor.x * canvasWidth + canvasOffset(canvasWidth, scrollMargin) - viewX;
-    el.scrollTop = anchor.y * canvasHeight + canvasOffset(canvasHeight, scrollMargin) - viewY;
-  }, [doc, canvasWidth, canvasHeight, scrollMargin, viewport]);
+    el.scrollLeft = anchor.x * canvasWidth + canvasOffset(canvasWidth, scrollMargin, viewportWidth) - viewX;
+    el.scrollTop = anchor.y * canvasHeight + canvasOffset(canvasHeight, scrollMargin, viewportHeight) - viewY;
+  }, [doc, canvasWidth, canvasHeight, scrollMargin, viewportWidth, viewportHeight, viewport]);
 
   // Ctrl/Cmd+wheel zoom (issue #64). A native listener, because React
   // registers wheel listeners as passive and so could not stop the browser's
   // own page zoom. Outside the viewport Ctrl+wheel stays the page zoom.
   const onZoomStepRef = useRef(onZoomStep);
   onZoomStepRef.current = onZoomStep;
+  const viewportHeightRef = useRef(viewportHeight);
+  viewportHeightRef.current = viewportHeight;
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
@@ -494,7 +521,7 @@ export function Canvas({
       if (!(e.ctrlKey || e.metaKey) || !onZoomStepRef.current) return;
       e.preventDefault();
       pointerInViewportRef.current = { x: e.clientX, y: e.clientY };
-      const delta = wheelDeltaPixels(e);
+      const delta = wheelDeltaPixels(e, viewportHeightRef.current);
       // Turning back the other way starts over rather than first unwinding what was left.
       if (Math.sign(delta) !== Math.sign(accumulated)) accumulated = 0;
       accumulated += delta;
@@ -557,8 +584,8 @@ export function Canvas({
       }}
       style={{
         cursor: panCursor,
-        width: VIEWPORT_SIZE,
-        height: VIEWPORT_SIZE,
+        width: viewportWidth,
+        height: viewportHeight,
         overflow: "auto",
         border: "1px solid #ccc",
         background: viewportBackground,
@@ -582,8 +609,8 @@ export function Canvas({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          width: Math.max(VIEWPORT_SIZE, canvasWidth + scrollMargin * 2),
-          height: Math.max(VIEWPORT_SIZE, canvasHeight + scrollMargin * 2),
+          width: Math.max(viewportWidth, canvasWidth + scrollMargin * 2),
+          height: Math.max(viewportHeight, canvasHeight + scrollMargin * 2),
         }}
       >
         <div

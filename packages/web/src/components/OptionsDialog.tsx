@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { MAX_CANVAS_SCROLL_MARGIN } from "../limits";
+import { MAX_CANVAS_SCROLL_MARGIN, MAX_CANVAS_VIEWPORT_SIZE, MIN_CANVAS_VIEWPORT_SIZE } from "../limits";
 import { type AppSettings, DEFAULT_SETTINGS, GUIDE_DIVISION_OPTIONS, PANEL_IDS, PANEL_LABELS, type PanelSide } from "../settings";
 
 const PANEL_SIDES: PanelSide[] = ["left", "right"];
@@ -135,6 +135,32 @@ export function OptionsDialog({ settings, onChange }: OptionsDialogProps) {
             {settings.canvasScrollMargin}px
           </span>
         </label>
+
+        <fieldset style={{ marginBottom: 12 }}>
+          <legend>canvas area (margins included)</legend>
+          {(
+            [
+              ["width", "canvasViewportWidth"],
+              ["height", "canvasViewportHeight"],
+            ] as const
+          ).map(([label, key], i) => (
+            <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: i === 0 ? 8 : 0 }}>
+              <span style={{ width: 44 }}>{label}</span>
+              <input
+                type="range"
+                min={MIN_CANVAS_VIEWPORT_SIZE}
+                max={MAX_CANVAS_VIEWPORT_SIZE}
+                step={16}
+                value={settings[key]}
+                onChange={(e) => update(key, Number(e.target.value))}
+                style={{ flex: 1 }}
+              />
+              <span style={{ width: 52, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                {settings[key]}px
+              </span>
+            </label>
+          ))}
+        </fieldset>
 
         <fieldset style={{ marginBottom: 12 }}>
           <legend>panel placement</legend>
